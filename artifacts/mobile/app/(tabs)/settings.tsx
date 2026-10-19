@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Feather from '@expo/vector-icons/Feather';
@@ -11,6 +11,7 @@ import words from '@/constants/words';
 import { gameTheme } from '@/constants/gameTheme';
 import { useGameState } from '@/lib/gameState';
 import { useI18n } from '@/lib/i18n';
+import { hasVoiceFor } from '@/lib/speech';
 
 export default function ParentCenterScreen() {
   const insets = useSafeAreaInsets();
@@ -34,6 +35,17 @@ export default function ParentCenterScreen() {
     learningRecords,
   } = useGameState();
   const [notice, setNotice] = useState<string | null>(null);
+  const [voiceMissing, setVoiceMissing] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    hasVoiceFor(locale).then((available) => {
+      if (!cancelled) setVoiceMissing(!available);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [locale]);
   const learning = learningSummary(learningRecords);
   const practiceWords = practiceWordIds(learningRecords)
     .map((wordId) => words.find((word) => word.id === wordId))
@@ -149,6 +161,9 @@ export default function ParentCenterScreen() {
               );
             })}
           </View>
+          {voiceMissing ? (
+            <Text style={styles.notice}>{t('voiceMissing', { language: LOCALE_LABELS[locale] })}</Text>
+          ) : null}
         </Section>
 
         <Section icon="volume-2" title={t('soundEffects')}>

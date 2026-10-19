@@ -4,7 +4,9 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
   useAnimatedStyle,
+  cancelAnimation,
   useSharedValue,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -27,6 +29,8 @@ type LetterTileProps = {
   /** Tap places letter into the next matching empty slot (no drag required). */
   onTapPlace?: (letter: string, tileKey?: string) => boolean;
   onFeedback?: (result: 'correct' | 'wrong') => void;
+  /** Gently bounces the tile to show a stuck child which letter comes next. */
+  highlighted?: boolean;
 };
 
 export default function LetterTile({
@@ -38,6 +42,7 @@ export default function LetterTile({
   onAttemptDrop,
   onTapPlace,
   onFeedback,
+  highlighted = false,
 }: LetterTileProps) {
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
@@ -45,6 +50,20 @@ export default function LetterTile({
   const lockedSV = useSharedValue(locked);
   const viewRef = useRef<Animated.View>(null);
   const didPan = useSharedValue(false);
+  const pulse = useSharedValue(1);
+
+  useEffect(() => {
+    if (highlighted && !locked) {
+      pulse.value = withRepeat(
+        withSequence(withTiming(1.18, { duration: 380 }), withTiming(1, { duration: 380 })),
+        -1,
+        false,
+      );
+    } else {
+      cancelAnimation(pulse);
+      pulse.value = withTiming(1, { duration: 150 });
+    }
+  }, [highlighted, locked, pulse]);
 
   useEffect(() => {
     lockedSV.value = locked;
@@ -151,7 +170,7 @@ export default function LetterTile({
     transform: [
       { translateX: translateX.value },
       { translateY: translateY.value },
-      { scale: scale.value },
+      { scale: scale.value * pulse.value },
     ],
     zIndex: didPan.value ? 999 : (lockedSV.value ? 1 : 20),
     elevation: didPan.value ? 100 : (lockedSV.value ? 1 : 4),

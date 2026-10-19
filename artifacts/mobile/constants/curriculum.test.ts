@@ -4,7 +4,7 @@ import {
   buildPictureChoices,
   buildCategoryChapters,
   chapterProgress,
-  learningActivityForPosition,
+  learningActivityFor,
 } from './curriculum';
 import type { WordItem } from './words';
 
@@ -14,11 +14,18 @@ const animalWords = ['cat', 'dog', 'bird', 'fish', 'bear'].map((id) => ({
   spellings: { tr: id, en: id, fr: id, es: id, it: id, de: id },
 })) as WordItem[];
 
-test('learning activities repeat in a child-friendly sequence', () => {
-  assert.equal(learningActivityForPosition(0), 'picture');
-  assert.equal(learningActivityForPosition(1), 'spell');
-  assert.equal(learningActivityForPosition(2), 'listen');
-  assert.equal(learningActivityForPosition(3), 'spell');
+test('learning activities favour listening and pointing over spelling', () => {
+  const cat = animalWords[0];
+  assert.equal(learningActivityFor(0, cat, 'en'), 'picture');
+  assert.equal(learningActivityFor(1, cat, 'en'), 'listen');
+  assert.equal(learningActivityFor(2, cat, 'en'), 'picture');
+  assert.equal(learningActivityFor(3, cat, 'en'), 'spell');
+});
+
+test('long words are never spelled letter by letter', () => {
+  const long = { ...animalWords[0], spellings: { ...animalWords[0].spellings, tr: 'portakal' } } as WordItem;
+  assert.equal(learningActivityFor(3, long, 'tr'), 'listen');
+  assert.equal(learningActivityFor(3, long, 'en'), 'spell');
 });
 
 test('chapter progress groups vocabulary into sets of five', () => {

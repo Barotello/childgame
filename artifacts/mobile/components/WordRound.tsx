@@ -14,7 +14,13 @@ import type { WordItem } from '@/constants/words';
 import { type Locale } from '@/constants/translations';
 import { useColors } from '@/hooks/useColors';
 import { playCorrectSound } from '@/lib/sounds';
-import { speakWord, speakWordAndWait } from '@/lib/speech';
+import {
+  shouldSpeakInstruction,
+  speakLetter,
+  speakSyllablesThenWord,
+  speakText,
+} from '@/lib/speech';
+import { spellableLetters } from '@/constants/curriculum';
 import { useI18n } from '@/lib/i18n';
 import { useGameState } from '@/lib/gameState';
 import Feather from '@expo/vector-icons/Feather';
@@ -87,9 +93,7 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
   const colors = useColors();
   const { locale, t } = useI18n();
   const { width: windowWidth } = useWindowDimensions();
-  const rawLetters = word.spellings[locale].toLocaleUpperCase(locale).split('');
-  // Never create slots for spaces or hyphens (defensive for any residual multi-word data)
-  const letters = rawLetters.filter((ch) => ch.trim().length > 0 && ch !== '-');
+  const letters = spellableLetters(word, locale);
   const tiles = useMemo(() => buildTray(letters, locale), [word.id, locale]);
 
   const maxGap = 8;
@@ -118,6 +122,8 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
   const hadWrongAttempt = useRef(false);
   const usedSupport = useRef(false);
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null);
+  // Wrong tries on the current slot; after two, the right tile starts bouncing.
+  const [wrongStreak, setWrongStreak] = useState(0);
   const feedbackProgress = useSharedValue(0);
 
   useEffect(() => {
@@ -127,10 +133,12 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
     };
   }, []);
 
-  // Auto-speak the word when the round starts (helps 4–7 age group)
+  // Pre-readers can't read the prompt, so Mino says what to do (for the first
+  // few rounds) and then the word.
   useEffect(() => {
     const label = word.spellings[locale];
-    const timer = setTimeout(() => speakWord(label, locale), 400);
+    const prompt = shouldSpeakInstruction('spell') ? `${t('spellInstruction')} ${label}` : label;
+    const timer = setTimeout(() => speakText(prompt, locale), 400);
     return () => clearTimeout(timer);
   }, [word.id, locale]);
 
@@ -173,7 +181,11 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
 
   const handleLearningFeedback = (result: 'correct' | 'wrong') => {
     showFeedback(result);
-    if (result === 'wrong') hadWrongAttempt.current = true;
+    if (result === 'wrong') {
+      hadWrongAttempt.current = true;
+      setWrongStreak((count) => count + 1);
+      speakText(t('notThisOne'), locale);
+    }
   };
 
   const applyLetterAtIndex = (index: number, letter: string, tileKey?: string) => {
@@ -181,16 +193,18 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
     next[index] = letter;
     filledRef.current = next;
     setFilled(next);
+    setWrongStreak(0);
     if (tileKey) usedTileKeys.current.add(tileKey);
 
     const total = letters.length;
     const doneCount = next.filter(Boolean).length;
     revealProgress.value = withTiming(doneCount / total, { duration: 250 });
+    if (doneCount < total) speakLetter(letter, locale);
 
     if (doneCount === total) {
       if (completionTimeout.current) clearTimeout(completionTimeout.current);
       recordWordAttempt(word.id, !hadWrongAttempt.current && !usedSupport.current);
-      speakWordAndWait(word.spellings[locale], locale).then(() => {
+      speakSyllablesThenWord(word.spellings[locale], locale).then(() => {
         completionTimeout.current = setTimeout(onComplete, 250);
       });
     }
@@ -231,41 +245,33 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
     }
   };
 
+  // Letters are filled strictly left to right so children follow reading
+  // direction. A correct letter dropped anywhere snaps into the glowing slot.
   const attemptDrop = (letter: string, centerX: number, centerY: number, tileKey?: string): DropResult => {
-    const HIT_PADDING = 26;
-
-    for (let index = 0; index < letters.length; index++) {
-      if (filledRef.current[index]) continue;
-      const box = slotMeasurements.current[index];
-      if (!box) continue;
-
-      const withinX = centerX >= box.pageX - HIT_PADDING && centerX <= box.pageX + box.width + HIT_PADDING;
-      const withinY = centerY >= box.pageY - HIT_PADDING && centerY <= box.pageY + box.height + HIT_PADDING;
-      if (!withinX || !withinY) continue;
-
-      if (letters[index] !== letter) {
-        return { correct: false, dx: 0, dy: 0 };
-      }
-
-      applyLetterAtIndex(index, letter, tileKey);
-      forceRender((n) => n + 1);
-
-      const slotCenterX = box.pageX + box.width / 2;
-      const slotCenterY = box.pageY + box.height / 2;
-      return { correct: true, dx: slotCenterX - centerX, dy: slotCenterY - centerY };
+    const index = filledRef.current.findIndex((value) => value === null);
+    if (index === -1 || letters[index] !== letter) {
+      return { correct: false, dx: 0, dy: 0 };
     }
 
-    return { correct: false, dx: 0, dy: 0 };
+    applyLetterAtIndex(index, letter, tileKey);
+    forceRender((n) => n + 1);
+
+    const box = slotMeasurements.current[index];
+    if (!box) return { correct: true, dx: 0, dy: 0 };
+    const slotCenterX = box.pageX + box.width / 2;
+    const slotCenterY = box.pageY + box.height / 2;
+    return { correct: true, dx: slotCenterX - centerX, dy: slotCenterY - centerY };
   };
 
-  /** Tap: place letter into the first empty slot that needs this letter. */
+  /** Tap: place the letter into the glowing slot if it's the one that comes next. */
   const handleTapPlace = (letter: string, tileKey?: string): boolean => {
-    const emptyIndex = filledRef.current.findIndex((value, index) => value === null && letters[index] === letter);
-    if (emptyIndex === -1) return false;
+    const emptyIndex = filledRef.current.findIndex((value) => value === null);
+    if (emptyIndex === -1 || letters[emptyIndex] !== letter) return false;
 
     const chosenKey = tileKey || tiles.find(
       (tile) => tile.letter === letter && !usedTileKeys.current.has(tile.key),
     )?.key;
+
     applyLetterAtIndex(emptyIndex, letter, chosenKey);
     forceRender((n) => n + 1);
     return true;
@@ -292,14 +298,20 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
   }));
 
   const wordLabel = word.spellings[locale];
+  const nextSlot = filled.findIndex((value) => value === null);
+  const nextLetter = nextSlot >= 0 ? letters[nextSlot] : undefined;
+  const helpTileKey =
+    wrongStreak >= 2 && nextLetter
+      ? tiles.find((tile) => tile.letter === nextLetter && !usedTileKeys.current.has(tile.key))?.key
+      : undefined;
 
   return (
     <View style={styles.container}>
       <View style={[styles.screenCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.mascotWrapper}>
           <MascotGuide
-            message={`${t('minoSays')}: ${t('listenAndFind')}`}
-            onPress={() => speakWord(wordLabel, locale)}
+            message={`${t('minoSays')}: ${t('spellInstruction')}`}
+            onPress={() => speakText(`${t('spellInstruction')} ${wordLabel}`, locale)}
           />
         </View>
 
@@ -348,6 +360,7 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
         <View style={[styles.slotsRow, { gap: dynamicGap }]} onLayout={handleSlotsLayout}>
           {letters.map((letter, index) => {
             const value = filled[index];
+            const isNext = index === nextSlot;
             return (
               <View
                 key={`slot-${index}`}
@@ -357,8 +370,9 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
                 style={[
                   styles.slot,
                   {
-                    borderColor: value ? '#38C6B0' : colors.border,
-                    backgroundColor: value ? '#E4FBEE' : '#F7F8FC',
+                    borderColor: value ? '#38C6B0' : isNext ? gameTheme.colors.sunshine : colors.border,
+                    backgroundColor: value ? '#E4FBEE' : isNext ? '#FFF6D6' : '#F7F8FC',
+                    borderWidth: isNext ? 4 : 3,
                     width: dynamicTileSize,
                     height: dynamicTileSize,
                     borderRadius: dynamicTileSize / 2,
@@ -367,9 +381,16 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
                   },
                 ]}
               >
-                {value ? (
-                  <Text style={[styles.slotLetter, { fontSize: dynamicTileSize * 0.48 }]}>{value}</Text>
-                ) : null}
+                {/* Faded guide letter: children match the shape instead of having to read. */}
+                <Text
+                  style={[
+                    styles.slotLetter,
+                    { fontSize: dynamicTileSize * 0.48 },
+                    !value && styles.guideLetter,
+                  ]}
+                >
+                  {value ?? letter}
+                </Text>
               </View>
             );
           })}
@@ -420,6 +441,7 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
                 onAttemptDrop={attemptDrop}
                 onTapPlace={handleTapPlace}
                 onFeedback={handleLearningFeedback}
+                highlighted={tile.key === helpTileKey}
               />
             </View>
           ))}
@@ -600,6 +622,10 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '800',
     color: '#1F8A55',
+  },
+  guideLetter: {
+    color: gameTheme.colors.inkSoft,
+    opacity: 0.28,
   },
   tray: {
     flexDirection: 'row',

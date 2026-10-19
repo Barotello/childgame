@@ -178,7 +178,7 @@ function CoinBurst() {
         }));
         return (
           <Animated.Text key={i} style={[burstStyles.coin, s]}>
-            🪙
+            🎴
           </Animated.Text>
         );
       })}

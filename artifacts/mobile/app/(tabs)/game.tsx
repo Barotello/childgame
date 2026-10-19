@@ -8,20 +8,17 @@ import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-na
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PictureChoiceRound from '@/components/PictureChoiceRound';
 import WordRound from '@/components/WordRound';
-import Celebration from '@/components/Celebration';
 import GameHeader from '@/components/GameHeader';
 import InstructionVideoOverlay from '@/components/InstructionVideoOverlay';
 import ChapterCompletionCard from '@/components/ChapterCompletionCard';
 import words from '@/constants/words';
 import { useColors } from '@/hooks/useColors';
-import { playCelebrateSound } from '@/lib/sounds';
 import { useGameState } from '@/lib/gameState';
 import { useI18n } from '@/lib/i18n';
 import { gameTheme } from '@/constants/gameTheme';
-import { learningActivityForPosition, WORDS_PER_CHAPTER } from '@/constants/curriculum';
+import { learningActivityFor, WORDS_PER_CHAPTER } from '@/constants/curriculum';
 import { type CategoryId } from '@/constants/library';
 
-const COINS_PER_LEVEL = 15;
 const INSTRUCTION_VIDEO_KEY = 'kelime-bulmaca:instruction-video-seen:v1';
 
 const CATEGORY_STEP_ICONS: Record<string, { upcoming: string; current: string; completed: string }> = {
@@ -47,17 +44,18 @@ export default function PlayScreen() {
     completeLevel,
     setCurrentLevel,
     setSelectedCategory,
-    coins,
+    playWordAt,
   } = useGameState();
 
+  // Route params can come from deep links, so they go through the same
+  // unlock rules as the in-app library instead of jumping to any word.
   useEffect(() => {
-    if (params.category && params.category !== selectedCategory) {
-      setSelectedCategory(params.category);
-      const firstIndex = words.findIndex((w) => w.category === params.category);
-      if (firstIndex >= 0) setCurrentLevel(firstIndex);
-    } else if (params.wordId) {
+    if (params.wordId) {
       const targetIndex = words.findIndex((w) => w.id === params.wordId);
-      if (targetIndex >= 0) setCurrentLevel(targetIndex);
+      const target = words[targetIndex];
+      if (target) playWordAt(targetIndex, target.category);
+    } else if (params.category && params.category !== selectedCategory) {
+      setSelectedCategory(params.category);
     }
   }, [params.category, params.wordId]);
 
@@ -65,7 +63,6 @@ export default function PlayScreen() {
   const currentWord = words[currentLevel];
   const activeCategory = selectedCategory || currentWord?.category || 'animals';
   const stepIcons = CATEGORY_STEP_ICONS[activeCategory] || CATEGORY_STEP_ICONS.animals;
-  const [celebrating, setCelebrating] = useState(false);
   const [categoryComplete, setCategoryComplete] = useState(false);
   const [chapterComplete, setChapterComplete] = useState(false);
   const [instructionChecked, setInstructionChecked] = useState(false);
@@ -86,7 +83,9 @@ export default function PlayScreen() {
   const categoryWords = words.filter((w) => w.category === selectedCategory);
   const currentCategoryIndex = categoryWords.findIndex((w) => w.id === currentWord?.id);
   const hasCategoryWords = categoryWords.length > 0;
-  const activity = learningActivityForPosition(Math.max(0, currentCategoryIndex));
+  const activity = currentWord
+    ? learningActivityFor(Math.max(0, currentCategoryIndex), currentWord, locale)
+    : 'picture';
   const chapterStart = Math.floor(Math.max(0, currentCategoryIndex) / WORDS_PER_CHAPTER) * WORDS_PER_CHAPTER;
   const chapterWords = categoryWords.slice(chapterStart, chapterStart + WORDS_PER_CHAPTER);
   const currentChapterIndex = Math.max(0, currentCategoryIndex - chapterStart);
@@ -107,7 +106,6 @@ export default function PlayScreen() {
   const latestRef = useRef({ currentLevel, selectedCategory });
   latestRef.current = { currentLevel, selectedCategory };
   const completingRef = useRef(false);
-  const pendingAdvanceRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     completingRef.current = false;
@@ -127,62 +125,42 @@ export default function PlayScreen() {
     }
   };
 
-  const advanceToNext = (opts?: { celebrate?: boolean; award?: boolean }) => {
+  const handleComplete = () => {
     if (completingRef.current) return;
     completingRef.current = true;
 
-    if (opts?.award !== false) {
-      completeLevel(latestRef.current.currentLevel);
-    }
+    completeLevel(latestRef.current.currentLevel);
 
-    const goNext = () => {
-      setCelebrating(false);
-      const { currentLevel: level, selectedCategory: category } = latestRef.current;
-      const wordsInCategory = words.filter((w) => w.category === category);
-      const indexInCategory = wordsInCategory.findIndex((w) => w.id === words[level]?.id);
-      const nextInCategory = indexInCategory >= 0 ? wordsInCategory[indexInCategory + 1] : undefined;
-      const reachesChapterBoundary =
-        Boolean(nextInCategory) && (indexInCategory + 1) % WORDS_PER_CHAPTER === 0;
+    const { currentLevel: level, selectedCategory: category } = latestRef.current;
+    const wordsInCategory = words.filter((w) => w.category === category);
+    const indexInCategory = wordsInCategory.findIndex((w) => w.id === words[level]?.id);
+    const nextInCategory = indexInCategory >= 0 ? wordsInCategory[indexInCategory + 1] : undefined;
+    const reachesChapterBoundary =
+      Boolean(nextInCategory) && (indexInCategory + 1) % WORDS_PER_CHAPTER === 0;
 
-      if (reachesChapterBoundary) {
-        const chapterEntries = wordsInCategory.slice(
-          Math.floor(indexInCategory / WORDS_PER_CHAPTER) * WORDS_PER_CHAPTER,
-          Math.floor(indexInCategory / WORDS_PER_CHAPTER) * WORDS_PER_CHAPTER + WORDS_PER_CHAPTER,
-        );
-        const chapterFinished = chapterEntries.every((word) => {
-          const globalIndex = words.findIndex((candidate) => candidate.id === word.id);
-          return completedLevels.includes(globalIndex) || (opts?.award !== false && globalIndex === level);
-        });
-        if (chapterFinished) setChapterComplete(true);
-        else router.navigate('/category');
-      } else if (nextInCategory) {
-        const nextIndex = words.findIndex((w) => w.id === nextInCategory.id);
-        setCurrentLevel(nextIndex);
-      } else {
-        const categoryFinished = wordsInCategory.every((word) => {
-          const globalIndex = words.findIndex((candidate) => candidate.id === word.id);
-          return completedLevels.includes(globalIndex) || (opts?.award !== false && globalIndex === level);
-        });
-        if (categoryFinished) setCategoryComplete(true);
-        else router.navigate('/category');
-      }
-      completingRef.current = false;
-    };
-
-    if (opts?.celebrate !== false) {
-      setCelebrating(true);
-      playCelebrateSound();
-      pendingAdvanceRef.current = goNext;
+    if (reachesChapterBoundary) {
+      const chapterEntries = wordsInCategory.slice(
+        Math.floor(indexInCategory / WORDS_PER_CHAPTER) * WORDS_PER_CHAPTER,
+        Math.floor(indexInCategory / WORDS_PER_CHAPTER) * WORDS_PER_CHAPTER + WORDS_PER_CHAPTER,
+      );
+      const chapterFinished = chapterEntries.every((word) => {
+        const globalIndex = words.findIndex((candidate) => candidate.id === word.id);
+        return completedLevels.includes(globalIndex) || globalIndex === level;
+      });
+      if (chapterFinished) setChapterComplete(true);
+      else router.navigate('/category');
+    } else if (nextInCategory) {
+      const nextIndex = words.findIndex((w) => w.id === nextInCategory.id);
+      setCurrentLevel(nextIndex);
     } else {
-      goNext();
+      const categoryFinished = wordsInCategory.every((word) => {
+        const globalIndex = words.findIndex((candidate) => candidate.id === word.id);
+        return completedLevels.includes(globalIndex) || globalIndex === level;
+      });
+      if (categoryFinished) setCategoryComplete(true);
+      else router.navigate('/category');
     }
-  };
-
-  const handleComplete = () => advanceToNext({ celebrate: false, award: true });
-  const handleCelebrationComplete = () => {
-    const advance = pendingAdvanceRef.current;
-    pendingAdvanceRef.current = null;
-    advance?.();
+    completingRef.current = false;
   };
 
   const roundKey =
@@ -236,11 +214,17 @@ export default function PlayScreen() {
           })}
         </View>
 
-        {/* Right: Shiny Coin Counter */}
-        <View style={styles.coinBadge}>
-          <Text style={styles.coinStar}>⭐</Text>
-          <Text style={styles.coinText}>{coins}</Text>
-        </View>
+        {/* Right: sticker count — a picture reward pre-readers understand, opens the album */}
+        <Pressable
+          onPress={() => router.navigate('/store')}
+          style={styles.coinBadge}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t('stickerAlbum')}
+        >
+          <Text style={styles.coinStar}>🎴</Text>
+          <Text style={styles.coinText}>{completedLevels.length}</Text>
+        </Pressable>
       </View>
 
       {!instructionChecked || showInstructionVideo ? (
@@ -295,14 +279,6 @@ export default function PlayScreen() {
           <Text style={[styles.emptyBody, { color: colors.mutedForeground }]}>{t('emptyCategoryBody')}</Text>
         </View>
       )}
-
-      {celebrating && currentWord ? (
-        <Celebration
-          word={currentWord}
-          coinsEarned={COINS_PER_LEVEL}
-          onNarrationComplete={handleCelebrationComplete}
-        />
-      ) : null}
 
       {instructionChecked && showInstructionVideo ? (
         <InstructionVideoOverlay
@@ -457,25 +433,5 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
     lineHeight: 20,
-  },
-  hintButton: {
-    flexDirection: 'row',
-    alignSelf: 'center',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 999,
-    marginBottom: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  hintText: {
-    fontSize: 14,
-    fontWeight: '800',
   },
 });

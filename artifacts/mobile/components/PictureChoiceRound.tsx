@@ -19,7 +19,7 @@ import { useGameState } from '@/lib/gameState';
 import type { Locale } from '@/constants/translations';
 import { useI18n } from '@/lib/i18n';
 import { playCorrectSound, playWrongSound } from '@/lib/sounds';
-import { speakWord, speakWordAndWait } from '@/lib/speech';
+import { shouldSpeakInstruction, speakText, speakTextAndWait, speakWord } from '@/lib/speech';
 import WordVisual from './WordVisual';
 
 type PictureChoiceRoundProps = {
@@ -101,7 +101,9 @@ export default function PictureChoiceRound({ word, mode, onComplete }: PictureCh
   const wordLabel = word.spellings[locale];
 
   useEffect(() => {
-    const timer = setTimeout(() => speakWord(wordLabel, locale), 350);
+    // Instruction for the first few rounds of each mode, then just the word.
+    const prompt = shouldSpeakInstruction(mode) ? `${t('listenAndChoose')} ${wordLabel}` : wordLabel;
+    const timer = setTimeout(() => speakText(prompt, locale), 350);
     return () => {
       clearTimeout(timer);
       if (finishTimer.current) clearTimeout(finishTimer.current);
@@ -136,7 +138,7 @@ export default function PictureChoiceRound({ word, mode, onComplete }: PictureCh
       heroScale.value = withSpring(1, { damping: 14, stiffness: 70 });
       mascotScale.value = withSequence(withSpring(1.2), withSpring(1));
 
-      await speakWordAndWait(wordLabel, locale);
+      await speakTextAndWait(`${t('wellDone')} ${wordLabel}`, locale);
       // Balanced 2.4s hold time after speech
       finishTimer.current = setTimeout(onComplete, 2400);
       return;
@@ -144,6 +146,7 @@ export default function PictureChoiceRound({ word, mode, onComplete }: PictureCh
 
     recordWordAttempt(word.id, false);
     playWrongSound();
+    speakText(`${t('notThisOne')} ${wordLabel}`, locale);
     setWrongIds((current) => [...current, choice.id]);
     mascotScale.value = withSequence(withSpring(0.9), withSpring(1));
   };
@@ -159,8 +162,13 @@ export default function PictureChoiceRound({ word, mode, onComplete }: PictureCh
         </Animated.View>
 
         {/* Center: Large Animal Name */}
+        {/* Listen mode is audio-only; picture mode also shows the written word. */}
         <View style={styles.wordNameCenterWrap}>
-          <Text style={styles.wordNameCenterText}>{wordLabel}</Text>
+          {mode === 'listen' && !isSolved ? (
+            <Text style={styles.listenOnlyEmoji} accessibilityLabel={t('hearWord')}>👂</Text>
+          ) : (
+            <Text style={styles.wordNameCenterText}>{wordLabel}</Text>
+          )}
         </View>
 
         {/* Bubbly Audio Speech Pill */}
@@ -241,6 +249,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 12,
   },
+  listenOnlyEmoji: { fontSize: 40 },
   wordNameCenterText: {
     color: '#382210',
     fontSize: 34,

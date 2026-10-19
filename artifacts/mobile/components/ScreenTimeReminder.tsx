@@ -1,13 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Feather from '@expo/vector-icons/Feather';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import ParentGate from '@/components/ParentGate';
 import { useGameState } from '@/lib/gameState';
 import { useI18n } from '@/lib/i18n';
 
 const BREAK_VIDEO = require('../assets/videos/break_time.mp4');
+const USAGE_KEY = 'kelime-bulmaca:screen-time-usage:v1';
+const PERSIST_INTERVAL_MS = 30_000;
+
+type StoredUsage = { day: string; usedMs: number };
+
+function localDayKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+}
 
 export default function ScreenTimeReminder() {
   const insets = useSafeAreaInsets();
@@ -17,6 +28,29 @@ export default function ScreenTimeReminder() {
   const [phase, setPhase] = useState<'video' | 'card'>('video');
   const [cycle, setCycle] = useState(0);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const [usageLoaded, setUsageLoaded] = useState(false);
+  const [showParentGate, setShowParentGate] = useState(false);
+  // Active play time since the last parent-approved break. It survives the
+  // app going to the background or being closed, so a child can't reset the
+  // reminder by switching apps.
+  const usedMsRef = useRef(0);
+
+  useEffect(() => {
+    AsyncStorage.getItem(USAGE_KEY)
+      .then((raw) => {
+        const stored = raw ? (JSON.parse(raw) as StoredUsage) : null;
+        if (stored?.day === localDayKey() && typeof stored.usedMs === 'number') {
+          usedMsRef.current = stored.usedMs;
+        }
+      })
+      .catch(() => {})
+      .finally(() => setUsageLoaded(true));
+  }, []);
+
+  const persistUsage = () => {
+    const usage: StoredUsage = { day: localDayKey(), usedMs: usedMsRef.current };
+    AsyncStorage.setItem(USAGE_KEY, JSON.stringify(usage)).catch(() => {});
+  };
 
   const player = useVideoPlayer(BREAK_VIDEO, (videoPlayer) => {
     videoPlayer.loop = false;
@@ -29,17 +63,35 @@ export default function ScreenTimeReminder() {
     return () => subscription.remove();
   }, []);
 
-  // Screen time timer (e.g. 60 min or customized by parent)
+  // Counts active time only; the break screen stays up until a parent dismisses it.
   useEffect(() => {
-    if (!appActive) return;
-    setVisible(false);
-    setPhase('video');
-    const timeout = setTimeout(() => {
-      setVisible(true);
+    if (!usageLoaded || !appActive || visible) return;
+    const limitMs = Math.max(1, screenTimeMinutes) * 60 * 1000;
+    let activeSince = Date.now();
+    const flush = () => {
+      const now = Date.now();
+      usedMsRef.current += now - activeSince;
+      activeSince = now;
+      persistUsage();
+    };
+    const showBreak = () => {
+      flush();
       setPhase('video');
-    }, Math.max(1, screenTimeMinutes) * 60 * 1000);
-    return () => clearTimeout(timeout);
-  }, [appActive, cycle, screenTimeMinutes]);
+      setVisible(true);
+    };
+
+    if (usedMsRef.current >= limitMs) {
+      showBreak();
+      return;
+    }
+    const timeout = setTimeout(showBreak, limitMs - usedMsRef.current);
+    const persistTimer = setInterval(flush, PERSIST_INTERVAL_MS);
+    return () => {
+      clearTimeout(timeout);
+      clearInterval(persistTimer);
+      flush();
+    };
+  }, [usageLoaded, appActive, visible, cycle, screenTimeMinutes]);
 
   // Video playback lifecycle
   useEffect(() => {
@@ -69,6 +121,8 @@ export default function ScreenTimeReminder() {
   };
 
   const continueAfterBreak = () => {
+    usedMsRef.current = 0;
+    persistUsage();
     setVisible(false);
     setPhase('video');
     setCycle((value) => value + 1);
@@ -134,7 +188,7 @@ export default function ScreenTimeReminder() {
 
             {/* Big Green Ready Button */}
             <Pressable
-              onPress={continueAfterBreak}
+              onPress={() => setShowParentGate(true)}
               style={({ pressed }) => [styles.continueBtn, pressed && styles.buttonPressed]}
               accessibilityRole="button"
               accessibilityLabel={t('breakTimeButton')}
@@ -150,6 +204,11 @@ export default function ScreenTimeReminder() {
           </View>
         </View>
       )}
+      <ParentGate
+        visible={showParentGate}
+        onClose={() => setShowParentGate(false)}
+        onSuccess={continueAfterBreak}
+      />
     </Modal>
   );
 }

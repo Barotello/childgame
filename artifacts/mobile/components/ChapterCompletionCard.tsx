@@ -132,8 +132,8 @@ export default function ChapterCompletionCard({
       {/* Rewards Row */}
       <View style={styles.rewardsRow}>
         <View style={styles.coinChip}>
-          <Text style={styles.coinEmoji}>🪙</Text>
-          <Text style={styles.coinText}>+50</Text>
+          <Text style={styles.coinEmoji}>🎴</Text>
+          <Text style={styles.coinText}>{t('newStickers')}</Text>
         </View>
         <View style={styles.unlockChip}>
           <Text style={styles.unlockEmoji}>🔓</Text>

@@ -1,5 +1,5 @@
 import type { WordItem } from './words';
-import type { TranslationKey } from './translations';
+import type { Locale, TranslationKey } from './translations';
 
 export const WORDS_PER_CHAPTER = 5;
 
@@ -163,10 +163,26 @@ export type CategoryChapter = {
   unlocked: boolean;
 };
 
-const ACTIVITY_SEQUENCE: readonly LearningActivity[] = ['picture', 'spell', 'listen', 'spell'];
+// Pre-readers learn mostly by listening and pointing; letter building is a
+// smaller part of the mix and only used for short words.
+const ACTIVITY_SEQUENCE: readonly LearningActivity[] = ['picture', 'listen', 'picture', 'spell'];
 
-export function learningActivityForPosition(position: number): LearningActivity {
-  return ACTIVITY_SEQUENCE[Math.max(0, position) % ACTIVITY_SEQUENCE.length];
+export const MAX_SPELL_LETTERS = 5;
+
+/** The letters a child places for a word, ignoring spaces and hyphens. */
+export function spellableLetters(word: WordItem, locale: Locale): string[] {
+  return word.spellings[locale]
+    .toLocaleUpperCase(locale)
+    .split('')
+    .filter((ch) => ch.trim().length > 0 && ch !== '-');
+}
+
+export function learningActivityFor(position: number, word: WordItem, locale: Locale): LearningActivity {
+  const activity = ACTIVITY_SEQUENCE[Math.max(0, position) % ACTIVITY_SEQUENCE.length];
+  if (activity === 'spell' && spellableLetters(word, locale).length > MAX_SPELL_LETTERS) {
+    return 'listen';
+  }
+  return activity;
 }
 
 export function chapterProgress(totalWords: number, completedWords: number) {

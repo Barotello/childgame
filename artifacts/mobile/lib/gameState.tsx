@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { type CategoryId } from '@/constants/library';
 import {
@@ -9,6 +9,7 @@ import {
 import words from '@/constants/words';
 import { firstAvailableLevel, isWordUnlocked } from '@/constants/progression';
 import { advanceDailyProgress } from '@/constants/dailyProgress';
+import { completedIndexes, migrateSavedProgress, purchase } from '@/constants/savedProgress';
 import { setSoundsMuted } from '@/lib/sounds';
 import { setSpeechMuted } from '@/lib/speech';
 
@@ -27,13 +28,12 @@ function localDayKey() {
 
 type PersistedState = {
   coins: number;
-  highestUnlocked: number;
-  completedLevels: number[];
+  completedWordIds: string[];
   hintTokens: number;
   skipTokens: number;
   wordsProgress: number;
   muted: boolean;
-  currentLevel: number;
+  currentWordId: string;
   selectedCategory: CategoryId;
   dailyDate: string;
   dailyWords: number;
@@ -47,16 +47,17 @@ const FIRST_ANIMAL_INDEX = Math.max(
   0,
   words.findIndex((w) => w.category === 'animals'),
 );
+const FIRST_ANIMAL_ID = words[FIRST_ANIMAL_INDEX].id;
+const WORD_INDEX_BY_ID = new Map(words.map((word, index) => [word.id, index]));
 
 const DEFAULT_STATE: PersistedState = {
   coins: 20,
-  highestUnlocked: 0,
-  completedLevels: [],
+  completedWordIds: [],
   hintTokens: 1,
   skipTokens: 3,
   wordsProgress: 0,
   muted: false,
-  currentLevel: FIRST_ANIMAL_INDEX,
+  currentWordId: FIRST_ANIMAL_ID,
   selectedCategory: 'animals',
   dailyDate: localDayKey(),
   dailyWords: 0,
@@ -66,8 +67,11 @@ const DEFAULT_STATE: PersistedState = {
   learningRecords: {},
 };
 
-type GameStateContextValue = PersistedState & {
+type GameStateContextValue = Omit<PersistedState, 'completedWordIds' | 'currentWordId'> & {
   loaded: boolean;
+  /** Global indexes into `words`, derived from the persisted word ids. */
+  completedLevels: number[];
+  currentLevel: number;
   totalLevels: number;
   hintCost: number;
   hintPackCost: number;
@@ -93,16 +97,31 @@ type GameStateContextValue = PersistedState & {
 const GameStateContext = createContext<GameStateContextValue | null>(null);
 
 export function GameStateProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<PersistedState>(DEFAULT_STATE);
+  const [state, setStateValue] = useState<PersistedState>(DEFAULT_STATE);
   const [loaded, setLoaded] = useState(false);
+  // Mirrors the latest state synchronously so actions can report whether
+  // they succeeded without waiting for React to flush the update.
+  const stateRef = useRef(state);
+  const setState = (update: PersistedState | ((prev: PersistedState) => PersistedState)) => {
+    const next = typeof update === 'function' ? update(stateRef.current) : update;
+    if (next === stateRef.current) return;
+    stateRef.current = next;
+    setStateValue(next);
+  };
 
   useEffect(() => {
     (async () => {
       try {
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
         if (raw) {
-          const parsed = JSON.parse(raw) as Partial<PersistedState>;
-          const merged = { ...DEFAULT_STATE, ...parsed };
+          const parsed = JSON.parse(raw) as Partial<PersistedState> & {
+            completedLevels?: unknown;
+            currentLevel?: unknown;
+            highestUnlocked?: unknown;
+          };
+          const progress = migrateSavedProgress(words, parsed, FIRST_ANIMAL_ID);
+          const { completedLevels: _levels, currentLevel: _level, highestUnlocked: _highest, ...rest } = parsed;
+          const merged: PersistedState = { ...DEFAULT_STATE, ...rest, ...progress };
           merged.learningRecords = parsed.learningRecords ?? {};
           if (merged.dailyDate !== localDayKey()) {
             merged.dailyDate = localDayKey();
@@ -112,10 +131,10 @@ export function GameStateProvider({ children }: { children: React.ReactNode }) {
           // Guard against stale saves where the persisted level and category
           // don't correspond to the same word (e.g. saves from before
           // categories existed) — snap to the first word of the category.
-          const currentWord = words[merged.currentLevel];
+          const currentWord = words[WORD_INDEX_BY_ID.get(merged.currentWordId) ?? -1];
           if (!currentWord || currentWord.category !== merged.selectedCategory) {
-            const fallback = words.findIndex((w) => w.category === merged.selectedCategory);
-            merged.currentLevel = fallback >= 0 ? fallback : FIRST_ANIMAL_INDEX;
+            const fallback = words.find((w) => w.category === merged.selectedCategory);
+            merged.currentWordId = fallback?.id ?? FIRST_ANIMAL_ID;
           }
           setState(merged);
           setSoundsMuted(merged.muted);
@@ -162,20 +181,27 @@ export function GameStateProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<GameStateContextValue>(() => {
     const totalLevels = words.length;
+    const { completedWordIds, currentWordId, ...publicState } = state;
+    const completedLevels = completedIndexes(words, completedWordIds);
+    const currentLevel = WORD_INDEX_BY_ID.get(currentWordId) ?? FIRST_ANIMAL_INDEX;
+    const wordIdAt = (index: number) => words[Math.max(0, Math.min(index, totalLevels - 1))].id;
+    const completedLevelsOf = (prev: PersistedState) => completedIndexes(words, prev.completedWordIds);
 
     return {
-      ...state,
+      ...publicState,
+      completedLevels,
+      currentLevel,
       loaded,
       totalLevels,
       hintCost: HINT_COST,
       hintPackCost: HINT_PACK_COST,
       hintPackSize: HINT_PACK_SIZE,
       setCurrentLevel: (index: number) => {
-        setState((prev) => ({ ...prev, currentLevel: Math.max(0, Math.min(index, totalLevels - 1)) }));
+        setState((prev) => ({ ...prev, currentWordId: wordIdAt(index) }));
       },
       setSelectedCategory: (category: CategoryId) => {
         setState((prev) => {
-          const firstAvailable = firstAvailableLevel(words, prev.completedLevels, category);
+          const firstAvailable = firstAvailableLevel(words, completedLevelsOf(prev), category);
           if (firstAvailable === undefined) {
             return { ...prev, selectedCategory: category };
           }
@@ -183,23 +209,25 @@ export function GameStateProvider({ children }: { children: React.ReactNode }) {
           return {
             ...prev,
             selectedCategory: category,
-            currentLevel: firstAvailable,
+            currentWordId: wordIdAt(firstAvailable),
           };
         });
       },
       playWordAt: (index: number, category: CategoryId) => {
         const canOpen =
           words[index]?.category === category &&
-          isWordUnlocked(words, state.completedLevels, index);
+          isWordUnlocked(words, completedLevelsOf(stateRef.current), index);
         if (!canOpen) return false;
 
-        setState((prev) => ({ ...prev, selectedCategory: category, currentLevel: index }));
+        setState((prev) => ({ ...prev, selectedCategory: category, currentWordId: wordIdAt(index) }));
         return true;
       },
-      isLevelUnlocked: (index: number) => isWordUnlocked(words, state.completedLevels, index),
+      isLevelUnlocked: (index: number) => isWordUnlocked(words, completedLevels, index),
       completeLevel: (index: number) => {
+        const word = words[index];
+        if (!word) return;
         setState((prev) => {
-          const isNew = !prev.completedLevels.includes(index);
+          const isNew = !prev.completedWordIds.includes(word.id);
           let newSkipTokens = prev.skipTokens;
           let newWordsProgress = prev.wordsProgress;
           const isToday = prev.dailyDate === localDayKey();
@@ -226,36 +254,27 @@ export function GameStateProvider({ children }: { children: React.ReactNode }) {
               prev.coins +
               (isNew ? LEVEL_REWARD_COINS : 0) +
               (dailyProgress.rewardEarned ? DAILY_GOAL_REWARD_COINS : 0),
-            completedLevels: isNew ? [...prev.completedLevels, index] : prev.completedLevels,
-            highestUnlocked: Math.max(prev.highestUnlocked, index + 1),
+            completedWordIds: isNew ? [...prev.completedWordIds, word.id] : prev.completedWordIds,
             skipTokens: newSkipTokens,
             wordsProgress: newWordsProgress,
             dailyDate: localDayKey(),
             dailyWords: dailyProgress.words,
             dailyRewardClaimed: dailyProgress.rewardClaimed,
-            learningRecords: words[index]
-              ? recordLearningEvent(prev.learningRecords, words[index].id, 'complete')
-              : prev.learningRecords,
+            learningRecords: recordLearningEvent(prev.learningRecords, word.id, 'complete'),
           };
         });
       },
       buyHint: () => {
-        let success = false;
-        setState((prev) => {
-          if (prev.coins < HINT_COST) return prev;
-          success = true;
-          return { ...prev, coins: prev.coins - HINT_COST, hintTokens: prev.hintTokens + 1 };
-        });
-        return success;
+        const balance = purchase(stateRef.current, HINT_COST, 1);
+        if (!balance) return false;
+        setState((prev) => ({ ...prev, ...balance }));
+        return true;
       },
       buyHintPack: () => {
-        let success = false;
-        setState((prev) => {
-          if (prev.coins < HINT_PACK_COST) return prev;
-          success = true;
-          return { ...prev, coins: prev.coins - HINT_PACK_COST, hintTokens: prev.hintTokens + HINT_PACK_SIZE };
-        });
-        return success;
+        const balance = purchase(stateRef.current, HINT_PACK_COST, HINT_PACK_SIZE);
+        if (!balance) return false;
+        setState((prev) => ({ ...prev, ...balance }));
+        return true;
       },
       consumeHintToken: () => {
         let consumed = false;

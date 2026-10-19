@@ -1,5 +1,6 @@
 import * as Speech from 'expo-speech';
 import { LOCALE_SPEECH, type Locale } from '@/constants/translations';
+import { syllablesFor } from '@/constants/syllables';
 
 let muted = false;
 
@@ -61,7 +62,28 @@ export function speakTextAndWait(text: string, locale: Locale): Promise<void> {
 }
 
 export function speakLetter(letter: string, locale: Locale) {
-  speakText(letter, locale);
+  // Lowercase so engines read the letter itself rather than e.g. "capital A".
+  speakText(letter.toLocaleLowerCase(locale), locale);
+}
+
+/** Reads a finished word slowly by syllable (where supported), then whole. */
+export async function speakSyllablesThenWord(word: string, locale: Locale) {
+  const syllables = syllablesFor(word, locale);
+  if (syllables) await speakTextAndWait(syllables.join(', '), locale);
+  await speakTextAndWait(word, locale);
+}
+
+const INSTRUCTION_REPEATS = 3;
+const instructionCounts = new Map<string, number>();
+
+/**
+ * Spoken instructions are repeated for the first few rounds of each activity
+ * per session; after that only the word is read so play stays snappy.
+ */
+export function shouldSpeakInstruction(activity: string) {
+  const count = instructionCounts.get(activity) ?? 0;
+  instructionCounts.set(activity, count + 1);
+  return count < INSTRUCTION_REPEATS;
 }
 
 export function speakWord(word: string, locale: Locale) {
@@ -70,4 +92,19 @@ export function speakWord(word: string, locale: Locale) {
 
 export function speakWordAndWait(word: string, locale: Locale) {
   return speakTextAndWait(word, locale);
+}
+
+/**
+ * Whether the device has a TTS voice for the locale. Resolves to `true` when
+ * the platform can't list voices, so we only warn when we know it's missing.
+ */
+export async function hasVoiceFor(locale: Locale): Promise<boolean> {
+  try {
+    const voices = await Speech.getAvailableVoicesAsync();
+    if (voices.length === 0) return true;
+    const language = LOCALE_SPEECH[locale].split('-')[0].toLowerCase();
+    return voices.some((voice) => voice.language.toLowerCase().replace('_', '-').split('-')[0] === language);
+  } catch {
+    return true;
+  }
 }
