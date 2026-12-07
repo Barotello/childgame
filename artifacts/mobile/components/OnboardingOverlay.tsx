@@ -26,78 +26,63 @@ import { speakWord } from '@/lib/speech';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
-// ─── Animated drag demo shown on step 2 ──────────────────────────────────────
-function DragDemo() {
-  const letterX = useSharedValue(0);
-  const letterY = useSharedValue(0);
-  const slotScale = useSharedValue(1);
-  const letterScale = useSharedValue(1);
+// ─── Tap-the-picture demo shown on step 2 (matches the real game) ─────────────
+const DEMO_CARDS = ['🐶', '🐱', '🐮', '🐰'];
+const DEMO_ANSWER = 1;
+
+function TapDemo() {
+  const fingerY = useSharedValue(40);
+  const fingerOpacity = useSharedValue(0);
+  const answerScale = useSharedValue(1);
+  const answerGlow = useSharedValue(0);
 
   useEffect(() => {
     const loop = () => {
-      // Reset
-      letterX.value = 0;
-      letterY.value = 0;
-      slotScale.value = 1;
-      letterScale.value = 1;
+      fingerY.value = 40;
+      fingerOpacity.value = 0;
+      answerGlow.value = 0;
+      answerScale.value = 1;
 
-      // Pick up letter
-      letterScale.value = withDelay(400, withTiming(1.2, { duration: 200 }));
-      // Move to slot
-      letterX.value = withDelay(
-        600,
-        withTiming(0, { duration: 700, easing: Easing.inOut(Easing.ease) }),
+      fingerOpacity.value = withTiming(1, { duration: 250 });
+      fingerY.value = withDelay(250, withTiming(0, { duration: 650, easing: Easing.inOut(Easing.ease) }));
+      answerScale.value = withDelay(
+        950,
+        withSequence(withTiming(0.92, { duration: 120 }), withSpring(1.08, { damping: 6, stiffness: 160 })),
       );
-      letterY.value = withDelay(
-        600,
-        withTiming(-75, { duration: 700, easing: Easing.inOut(Easing.ease) }),
-      );
-      // Land in slot
-      letterScale.value = withDelay(1300, withSpring(1, { damping: 8, stiffness: 120 }));
-      slotScale.value = withDelay(1300, withSequence(
-        withTiming(1.25, { duration: 150 }),
-        withSpring(1, { damping: 6, stiffness: 200 }),
-      ));
+      answerGlow.value = withDelay(1000, withTiming(1, { duration: 200 }));
+      fingerOpacity.value = withDelay(1700, withTiming(0, { duration: 300 }));
     };
 
     loop();
-    const interval = setInterval(loop, 2400);
+    const interval = setInterval(loop, 2600);
     return () => clearInterval(interval);
   }, []);
 
-  const letterStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: letterX.value },
-      { translateY: letterY.value },
-      { scale: letterScale.value },
-    ],
+  const fingerStyle = useAnimatedStyle(() => ({
+    opacity: fingerOpacity.value,
+    transform: [{ translateY: fingerY.value }],
   }));
-  const slotStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: slotScale.value }],
+  const answerStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: answerScale.value }],
+    borderColor: answerGlow.value > 0.5 ? '#06D6A0' : '#FFFFFF',
   }));
 
   return (
     <View style={demoStyles.container}>
-      {/* Slot row */}
-      <View style={demoStyles.slotRow}>
-        {['A', '_', 'I'].map((ch, i) =>
-          ch === '_' ? (
-            <Animated.View key={i} style={[demoStyles.slot, demoStyles.slotEmpty, slotStyle]}>
-              <Text style={demoStyles.slotPlaceholder}>?</Text>
+      <Text style={demoStyles.word}>cat 🔊</Text>
+      <View style={demoStyles.grid}>
+        {DEMO_CARDS.map((emoji, index) =>
+          index === DEMO_ANSWER ? (
+            <Animated.View key={emoji} style={[demoStyles.card, answerStyle]}>
+              <Text style={demoStyles.cardEmoji}>{emoji}</Text>
+              <Animated.Text style={[demoStyles.finger, fingerStyle]}>👆</Animated.Text>
             </Animated.View>
           ) : (
-            <View key={i} style={[demoStyles.slot, demoStyles.slotFilled]}>
-              <Text style={demoStyles.slotLetter}>{ch}</Text>
+            <View key={emoji} style={demoStyles.card}>
+              <Text style={demoStyles.cardEmoji}>{emoji}</Text>
             </View>
           ),
         )}
-      </View>
-
-      {/* Draggable letter */}
-      <View style={demoStyles.letterRow}>
-        <Animated.View style={[demoStyles.letterTile, letterStyle]}>
-          <Text style={demoStyles.letterText}>R</Text>
-        </Animated.View>
       </View>
     </View>
   );
@@ -105,38 +90,25 @@ function DragDemo() {
 
 const demoStyles = StyleSheet.create({
   container: { alignItems: 'center', marginVertical: 8 },
-  slotRow: { flexDirection: 'row', gap: 10, marginBottom: 36 },
-  slot: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  slotFilled: { backgroundColor: '#06D6A0' },
-  slotEmpty: {
-    backgroundColor: '#fff',
-    borderWidth: 3,
-    borderColor: '#FFD166',
-    borderStyle: 'dashed',
-  },
-  slotLetter: { fontSize: 22, fontWeight: '900', color: '#fff' },
-  slotPlaceholder: { fontSize: 18, fontWeight: '700', color: '#FFD166' },
-  letterRow: { alignItems: 'center' },
-  letterTile: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: '#EF476F',
+  word: { fontSize: 24, fontWeight: '900', color: '#FFFFFF', marginBottom: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', width: 172, gap: 12, justifyContent: 'center' },
+  card: {
+    width: 80,
+    height: 80,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.2,
     shadowRadius: 5,
     elevation: 5,
   },
-  letterText: { fontSize: 24, fontWeight: '900', color: '#fff' },
+  cardEmoji: { fontSize: 42 },
+  finger: { position: 'absolute', bottom: -18, right: -6, fontSize: 34 },
 });
 
 // ─── Coin burst shown on step 3 ───────────────────────────────────────────────
@@ -178,7 +150,7 @@ function CoinBurst() {
         }));
         return (
           <Animated.Text key={i} style={[burstStyles.coin, s]}>
-            🪙
+            ⭐
           </Animated.Text>
         );
       })}
@@ -213,7 +185,7 @@ const STEPS: Array<{
     titleKey: 'onboarding2Title',
     bodyKey: 'onboarding2Body',
     bg: ['#3AB0FF', '#118AB2'] as const,
-    custom: <DragDemo />,
+    custom: <TapDemo />,
   },
   {
     titleKey: 'onboarding3Title',
@@ -313,7 +285,7 @@ export default function OnboardingOverlay({ visible, onDone }: Props) {
               style={({ pressed }) => [styles.mascotButton, pressed && styles.mascotPressed]}
             >
               <Image
-                source={require('../assets/images/mino.png')}
+                source={require('../assets/images/mino.webp')}
                 style={styles.mascot}
                 contentFit="contain"
               />

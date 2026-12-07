@@ -8,6 +8,7 @@ import {
 } from '@/constants/learning';
 import words from '@/constants/words';
 import { firstAvailableLevel, isWordUnlocked } from '@/constants/progression';
+import { locateWord } from '@/constants/curriculum';
 import { advanceDailyProgress } from '@/constants/dailyProgress';
 import { setSoundsMuted } from '@/lib/sounds';
 import { setSpeechMuted } from '@/lib/speech';
@@ -16,7 +17,15 @@ const STORAGE_KEY = 'kelime-bulmaca:game-state:v1';
 const HINT_COST = 20;
 const HINT_PACK_COST = 80;
 const HINT_PACK_SIZE = 5;
-const LEVEL_REWARD_COINS = 15;
+export const LEVEL_REWARD_COINS = 15;
+export const CHAPTER_REWARD_COINS = 50;
+
+/** True when completing `index` finishes its chapter for the first time. */
+export function completesChapter(completedLevels: readonly number[], index: number): boolean {
+  if (completedLevels.includes(index)) return false;
+  const location = locateWord(words, [...completedLevels, index], index);
+  return Boolean(location?.chapters[location.chapterIndex].complete);
+}
 const DAILY_GOAL_REWARD_COINS = 30;
 const DEFAULT_DAILY_GOAL = 3;
 
@@ -66,6 +75,8 @@ type PersistedState = {
   screenTimeMinutes: number;
   learningRecords: LearningRecords;
   profile: ChildProfile;
+  /** Avatar/symbol rewards bought with earned stars (see rewardKey). */
+  unlockedRewards: string[];
 };
 
 const FIRST_ANIMAL_INDEX = Math.max(
@@ -90,6 +101,7 @@ const DEFAULT_STATE: PersistedState = {
   screenTimeMinutes: 20,
   learningRecords: {},
   profile: DEFAULT_CHILD_PROFILE,
+  unlockedRewards: [],
 };
 
 type GameStateContextValue = PersistedState & {
@@ -116,6 +128,8 @@ type GameStateContextValue = PersistedState & {
   setScreenTimeMinutes: (minutes: number) => void;
   setChildProfile: (profile: Partial<ChildProfile>) => void;
   resetChildProfile: () => void;
+  /** Spends earned stars on a profile reward. Returns false when there are not enough stars. */
+  buyReward: (key: string, cost: number) => boolean;
 };
 
 const GameStateContext = createContext<GameStateContextValue | null>(null);
@@ -133,6 +147,7 @@ export function GameStateProvider({ children }: { children: React.ReactNode }) {
           const merged = { ...DEFAULT_STATE, ...parsed };
           merged.learningRecords = parsed.learningRecords ?? {};
           merged.profile = { ...DEFAULT_CHILD_PROFILE, ...(parsed.profile ?? {}) };
+          merged.unlockedRewards = Array.isArray(parsed.unlockedRewards) ? parsed.unlockedRewards : [];
 
           // If the player has not completed any levels and has legacy default coins (20), reset to 0
           if (merged.completedLevels.length === 0 && (parsed.coins === 20 || parsed.coins === undefined)) {
@@ -151,6 +166,12 @@ export function GameStateProvider({ children }: { children: React.ReactNode }) {
           if (!currentWord || currentWord.category !== merged.selectedCategory) {
             const fallback = words.findIndex((w) => w.category === merged.selectedCategory);
             merged.currentLevel = fallback >= 0 ? fallback : FIRST_ANIMAL_INDEX;
+          }
+          // Saves from builds where every chapter was unlocked may point at a
+          // chapter that is locked now: move to the next playable word.
+          if (!isWordUnlocked(words, merged.completedLevels, merged.currentLevel)) {
+            merged.currentLevel =
+              firstAvailableLevel(words, merged.completedLevels, merged.selectedCategory) ?? FIRST_ANIMAL_INDEX;
           }
           setState(merged);
           setSoundsMuted(merged.muted);
@@ -235,6 +256,7 @@ export function GameStateProvider({ children }: { children: React.ReactNode }) {
       completeLevel: (index: number) => {
         setState((prev) => {
           const isNew = !prev.completedLevels.includes(index);
+          const chapterBonus = completesChapter(prev.completedLevels, index) ? CHAPTER_REWARD_COINS : 0;
           let newSkipTokens = prev.skipTokens;
           let newWordsProgress = prev.wordsProgress;
           const isToday = prev.dailyDate === localDayKey();
@@ -260,6 +282,7 @@ export function GameStateProvider({ children }: { children: React.ReactNode }) {
             coins:
               prev.coins +
               (isNew ? LEVEL_REWARD_COINS : 0) +
+              chapterBonus +
               (dailyProgress.rewardEarned ? DAILY_GOAL_REWARD_COINS : 0),
             completedLevels: isNew ? [...prev.completedLevels, index] : prev.completedLevels,
             highestUnlocked: Math.max(prev.highestUnlocked, index + 1),
@@ -369,6 +392,16 @@ export function GameStateProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           profile: DEFAULT_CHILD_PROFILE,
         }));
+      },
+      buyReward: (key: string, cost: number) => {
+        if (state.unlockedRewards.includes(key)) return true;
+        if (state.coins < cost) return false;
+        setState((prev) =>
+          prev.unlockedRewards.includes(key) || prev.coins < cost
+            ? prev
+            : { ...prev, coins: prev.coins - cost, unlockedRewards: [...prev.unlockedRewards, key] },
+        );
+        return true;
       },
     };
   }, [state, loaded]);

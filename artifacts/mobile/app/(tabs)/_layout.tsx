@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Tabs } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,7 +21,13 @@ type TabDescriptor = {
 type TabBarProps = {
   state: { index: number; routes: Route[] };
   descriptors: Record<string, TabDescriptor>;
-  navigation: {
+  emitter?: {
+    emit: (event: { type: string; target: string; canPreventDefault: boolean }) => {
+      defaultPrevented: boolean;
+    };
+  };
+  navigateToTab?: (name: string, params?: object) => void;
+  navigation?: {
     navigate: (name: string, params?: object) => void;
     emit: (event: { type: string; target: string; canPreventDefault: boolean }) => {
       defaultPrevented: boolean;
@@ -32,22 +38,28 @@ type TabBarProps = {
 const TAB_COLORS: Record<string, { bg: string; border: string }> = {
   journey: { bg: '#93D656', border: '#5DAE30' },
   library: { bg: '#56A8DF', border: '#327EBC' },
+  store: { bg: '#FFB703', border: '#D98E04' },
   settings: { bg: '#9D4EDD', border: '#7826BA' },
 };
 
-const CHILD_TABS = new Set(['journey', 'library', 'settings']);
+const CHILD_TABS = ['journey', 'library', 'store', 'settings'];
 
-function CustomTabBar({ state, descriptors, navigation }: TabBarProps) {
+function CustomTabBar({ state, descriptors, emitter, navigateToTab, navigation }: TabBarProps) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  // Keep the tab bar a comfortable pill on tablets instead of a full-width strip.
+  const sideInset = Math.max(24, (width - 600) / 2);
   const [showParentGate, setShowParentGate] = useState(false);
   const currentRoute = state.routes[state.index]?.name;
   if (currentRoute === 'game') return null;
 
-  const visibleRoutes = state.routes.filter((route) => CHILD_TABS.has(route.name));
+  const visibleRoutes = CHILD_TABS.map((name) => state.routes.find((route) => route.name === name)).filter(
+    (route): route is Route => route !== undefined,
+  );
 
   return (
     <>
-      <View style={[styles.container, { bottom: insets.bottom + 12 }]}>
+      <View style={[styles.container, { bottom: insets.bottom + 12, left: sideInset, right: sideInset }]}>
         {visibleRoutes.map((route) => {
           const { options } = descriptors[route.key];
           const routeIndex = state.routes.findIndex((item) => item.key === route.key);
@@ -64,14 +76,24 @@ function CustomTabBar({ state, descriptors, navigation }: TabBarProps) {
               return;
             }
 
-            const event = navigation.emit({
-              type: 'tabPress',
-              target: route.key,
-              canPreventDefault: true,
-            });
+            const event = emitter
+              ? emitter.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                })
+              : navigation?.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                });
 
-            if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
+            if (!isFocused && !event?.defaultPrevented) {
+              if (navigateToTab) {
+                navigateToTab(route.name, route.params);
+              } else {
+                navigation?.navigate(route.name, route.params);
+              }
             }
           };
 
@@ -116,7 +138,11 @@ function CustomTabBar({ state, descriptors, navigation }: TabBarProps) {
         onClose={() => setShowParentGate(false)}
         onSuccess={() => {
           setShowParentGate(false);
-          navigation.navigate('settings');
+          if (navigateToTab) {
+            navigateToTab('settings');
+          } else {
+            navigation?.navigate('settings');
+          }
         }}
       />
     </>
@@ -140,25 +166,31 @@ export default function TabsLayout() {
         name="journey"
         options={{
           title: t('journey'),
-          tabBarIcon: ({ color, size }) => <Feather name="map" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <Feather name="map" size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="library"
         options={{
           title: t('explore'),
-          tabBarIcon: ({ color, size }) => <Feather name="book-open" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <Feather name="book-open" size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: t('parentArea'),
-          tabBarIcon: ({ color, size }) => <Feather name="shield" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => <Feather name="shield" size={size} color={color as string} />,
         }}
       />
-      <Tabs.Screen name="store" options={{ href: null }} />
-      <Tabs.Screen name="game" options={{ href: null }} />
+      <Tabs.Screen
+        name="store"
+        options={{
+          title: t('tabStickers'),
+          tabBarIcon: ({ color, size }) => <Feather name="award" size={size} color={color as string} />,
+        }}
+      />
+      <Tabs.Screen name="game" />
     </Tabs>
   );
 }

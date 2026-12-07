@@ -1,224 +1,189 @@
 import type { WordItem } from './words';
-import type { TranslationKey } from './translations';
+import {
+  CHAPTER_PLANS,
+  CONFUSABLE_GROUPS,
+  type CategoryId,
+  type CategoryPlans,
+  type ChapterTheme,
+} from './chapterPlan';
 
+export type { ChapterTheme } from './chapterPlan';
+
+/** Fallback chapter size for words that are not listed in the chapter plan. */
 export const WORDS_PER_CHAPTER = 5;
 
-export type LearningActivity = 'picture' | 'listen';
+/**
+ * Set to true only while developing to open every chapter without playing.
+ * Must stay false in release builds.
+ */
+export const DEV_UNLOCK_ALL_CHAPTERS = false;
 
-export type ChapterTheme = {
-  id: string;
-  emoji: string;
-  badge: string;
-  titleKey: TranslationKey;
-  descKey: TranslationKey;
-  colors: { main: string; pale: string; border: string };
-};
+export type LearningActivity = 'picture' | 'listen' | 'spell';
 
-export const ANIMAL_CHAPTER_THEMES: readonly ChapterTheme[] = [
-  {
-    id: 'farm_pets',
-    emoji: '🐶',
-    badge: '🐶 🐮',
-    titleKey: 'chapterAnimalsFarmTitle',
-    descKey: 'chapterAnimalsFarmDesc',
-    colors: { main: '#48BB78', pale: '#F0FFF4', border: '#2F855A' },
-  },
-  {
-    id: 'wild_safari',
-    emoji: '🦁',
-    badge: '🦁 🐘',
-    titleKey: 'chapterAnimalsSafariTitle',
-    descKey: 'chapterAnimalsSafariDesc',
-    colors: { main: '#ED8936', pale: '#FFFAF0', border: '#DD6B20' },
-  },
-  {
-    id: 'birds',
-    emoji: '🦜',
-    badge: '🦜 🦆',
-    titleKey: 'chapterAnimalsBirdsTitle',
-    descKey: 'chapterAnimalsBirdsDesc',
-    colors: { main: '#4299E1', pale: '#EBF8FF', border: '#3182CE' },
-  },
-  {
-    id: 'sea_life',
-    emoji: '🐬',
-    badge: '🐬 🐙',
-    titleKey: 'chapterAnimalsSeaTitle',
-    descKey: 'chapterAnimalsSeaDesc',
-    colors: { main: '#00B4D8', pale: '#E3F8FC', border: '#0077B6' },
-  },
-  {
-    id: 'reptiles',
-    emoji: '🐢',
-    badge: '🐢 🐸',
-    titleKey: 'chapterAnimalsReptilesTitle',
-    descKey: 'chapterAnimalsReptilesDesc',
-    colors: { main: '#38B000', pale: '#EFFBE7', border: '#206B00' },
-  },
-  {
-    id: 'bugs',
-    emoji: '🐝',
-    badge: '🐝 🦋',
-    titleKey: 'chapterAnimalsBugsTitle',
-    descKey: 'chapterAnimalsBugsDesc',
-    colors: { main: '#9D4EDD', pale: '#F6ECFC', border: '#7209B7' },
-  },
-];
-
-export const FLAG_CHAPTER_THEMES: readonly ChapterTheme[] = [
-  {
-    id: 'flags_europe',
-    emoji: '🇪🇺',
-    badge: '🇹🇷 🇩🇪',
-    titleKey: 'chapterFlagsEuropeTitle',
-    descKey: 'chapterFlagsEuropeDesc',
-    colors: { main: '#3A86FF', pale: '#EEF5FF', border: '#1A67DD' },
-  },
-  {
-    id: 'flags_asia',
-    emoji: '🌏',
-    badge: '🇯🇵 🇨🇳',
-    titleKey: 'chapterFlagsAsiaTitle',
-    descKey: 'chapterFlagsAsiaDesc',
-    colors: { main: '#E63946', pale: '#FFF0F2', border: '#C0202D' },
-  },
-  {
-    id: 'flags_americas',
-    emoji: '🌎',
-    badge: '🇺🇸 🇧🇷',
-    titleKey: 'chapterFlagsAmericasTitle',
-    descKey: 'chapterFlagsAmericasDesc',
-    colors: { main: '#06D6A0', pale: '#EDFAF5', border: '#039E75' },
-  },
-  {
-    id: 'flags_africa_oceania',
-    emoji: '🌍',
-    badge: '🇪🇬 🇦🇺',
-    titleKey: 'chapterFlagsAfricaOceaniaTitle',
-    descKey: 'chapterFlagsAfricaOceaniaDesc',
-    colors: { main: '#FF9F1C', pale: '#FFF7ED', border: '#D97706' },
-  },
-];
-
-export const FRUIT_CHAPTER_THEMES: readonly ChapterTheme[] = [
-  {
-    id: 'fruits_level_1',
-    emoji: '🍎',
-    badge: '🍎 🍌',
-    titleKey: 'chapterFruitsOrchardTitle',
-    descKey: 'chapterFruitsOrchardDesc',
-    colors: { main: '#E63946', pale: '#FFF2F4', border: '#C0202D' },
-  },
-  {
-    id: 'fruits_level_2',
-    emoji: '🍋',
-    badge: '🍋 🍇',
-    titleKey: 'chapterFruitsTropicalTitle',
-    descKey: 'chapterFruitsTropicalDesc',
-    colors: { main: '#FFB703', pale: '#FFFBEB', border: '#D97706' },
-  },
-  {
-    id: 'fruits_level_3',
-    emoji: '🍍',
-    badge: '🍍 🥝',
-    titleKey: 'chapterFruitsCitrusTitle',
-    descKey: 'chapterFruitsCitrusDesc',
-    colors: { main: '#FB8500', pale: '#FFF5EB', border: '#C45700' },
-  },
-  {
-    id: 'fruits_level_4',
-    emoji: '🥑',
-    badge: '🥭 🥑',
-    titleKey: 'chapterFruitsSummerTitle',
-    descKey: 'chapterFruitsSummerDesc',
-    colors: { main: '#06D6A0', pale: '#EDFAF5', border: '#039E75' },
-  },
-];
+export type ChapterEntry = { word: WordItem; globalIndex: number };
 
 export type CategoryChapter = {
   number: number;
   theme?: ChapterTheme;
-  entries: Array<{ word: WordItem; globalIndex: number }>;
+  entries: ChapterEntry[];
   completedCount: number;
   complete: boolean;
   unlocked: boolean;
 };
 
-const ACTIVITY_SEQUENCE: readonly LearningActivity[] = ['picture', 'listen'];
-
-export function learningActivityForPosition(position: number): LearningActivity {
-  return ACTIVITY_SEQUENCE[Math.max(0, position) % ACTIVITY_SEQUENCE.length];
-}
-
-export function chapterProgress(totalWords: number, completedWords: number) {
-  const totalChapters = Math.max(1, Math.ceil(totalWords / WORDS_PER_CHAPTER));
-  const safeCompleted = Math.max(0, Math.min(completedWords, totalWords));
-  const currentChapter = Math.min(
-    totalChapters,
-    Math.floor(safeCompleted / WORDS_PER_CHAPTER) + 1,
-  );
-
-  return { currentChapter, totalChapters };
-}
-
+/**
+ * Builds the chapters of a category from the explicit chapter plan.
+ * Words of the category that are missing from the plan are appended in
+ * groups of WORDS_PER_CHAPTER so new content is never silently dropped.
+ */
 export function buildCategoryChapters(
   allWords: readonly WordItem[],
   completedLevels: readonly number[],
   category: WordItem['category'],
+  plans: CategoryPlans = CHAPTER_PLANS,
 ): CategoryChapter[] {
-  const entries = allWords
-    .map((word, globalIndex) => ({ word, globalIndex }))
-    .filter(({ word }) => word.category === category);
+  const indexById = new Map<string, number>();
+  allWords.forEach((word, index) => {
+    if (word.category === category) indexById.set(word.id, index);
+  });
 
-  const isAnimals = category === 'animals';
-  const isFlags = category === 'flags';
-  const isFruits = category === 'fruits';
-  const chapters: CategoryChapter[] = [];
+  const completed = new Set(completedLevels);
+  const groups: Array<{ theme?: ChapterTheme; entries: ChapterEntry[] }> = [];
+  const planned = new Set<string>();
 
-  for (let start = 0; start < entries.length; start += WORDS_PER_CHAPTER) {
-    const chapterIndex = Math.floor(start / WORDS_PER_CHAPTER);
-    const chapterEntries = entries.slice(start, start + WORDS_PER_CHAPTER);
-    const completedCount = chapterEntries.filter(({ globalIndex }) =>
-      completedLevels.includes(globalIndex),
-    ).length;
-    const previous = chapters[chapters.length - 1];
-    const theme = isAnimals && chapterIndex < ANIMAL_CHAPTER_THEMES.length
-      ? ANIMAL_CHAPTER_THEMES[chapterIndex]
-      : isFlags && chapterIndex < FLAG_CHAPTER_THEMES.length
-        ? FLAG_CHAPTER_THEMES[chapterIndex]
-        : isFruits && chapterIndex < FRUIT_CHAPTER_THEMES.length
-          ? FRUIT_CHAPTER_THEMES[chapterIndex]
-          : undefined;
-
-    chapters.push({
-      number: chapterIndex + 1,
-      theme,
-      entries: chapterEntries,
-      completedCount,
-      complete: completedCount === chapterEntries.length,
-      unlocked: true,
-    });
+  for (const plan of plans[category as CategoryId] ?? []) {
+    const entries: ChapterEntry[] = [];
+    for (const id of plan.wordIds) {
+      const globalIndex = indexById.get(id);
+      if (globalIndex === undefined || planned.has(id)) continue;
+      planned.add(id);
+      entries.push({ word: allWords[globalIndex], globalIndex });
+    }
+    if (entries.length > 0) groups.push({ theme: plan.theme, entries });
   }
+
+  const leftovers: ChapterEntry[] = [];
+  indexById.forEach((globalIndex, id) => {
+    if (!planned.has(id)) leftovers.push({ word: allWords[globalIndex], globalIndex });
+  });
+  leftovers.sort((a, b) => a.globalIndex - b.globalIndex);
+  for (let start = 0; start < leftovers.length; start += WORDS_PER_CHAPTER) {
+    groups.push({ entries: leftovers.slice(start, start + WORDS_PER_CHAPTER) });
+  }
+
+  const chapters: CategoryChapter[] = [];
+  groups.forEach((group, index) => {
+    const completedCount = group.entries.filter(({ globalIndex }) => completed.has(globalIndex)).length;
+    const previous = chapters[index - 1];
+    chapters.push({
+      number: index + 1,
+      theme: group.theme,
+      entries: group.entries,
+      completedCount,
+      complete: completedCount === group.entries.length,
+      unlocked: DEV_UNLOCK_ALL_CHAPTERS || index === 0 || Boolean(previous?.complete),
+    });
+  });
   return chapters;
 }
 
-/** Creates four stable same-category choices and rotates the answer position. */
+export type WordLocation = {
+  chapters: CategoryChapter[];
+  chapterIndex: number;
+  position: number;
+};
+
+/** Finds which chapter (and position inside it) a global word index belongs to. */
+export function locateWord(
+  allWords: readonly WordItem[],
+  completedLevels: readonly number[],
+  globalIndex: number,
+  plans: CategoryPlans = CHAPTER_PLANS,
+): WordLocation | undefined {
+  const word = allWords[globalIndex];
+  if (!word) return undefined;
+  const chapters = buildCategoryChapters(allWords, completedLevels, word.category, plans);
+  for (let chapterIndex = 0; chapterIndex < chapters.length; chapterIndex++) {
+    const position = chapters[chapterIndex].entries.findIndex((entry) => entry.globalIndex === globalIndex);
+    if (position >= 0) return { chapters, chapterIndex, position };
+  }
+  return undefined;
+}
+
+/** Category-level progress used by the journey map. */
+export function chapterProgress(chapters: readonly CategoryChapter[]) {
+  const totalChapters = Math.max(1, chapters.length);
+  const firstOpen = chapters.findIndex((chapter) => !chapter.complete);
+  const currentChapter = firstOpen === -1 ? totalChapters : firstOpen + 1;
+  return { currentChapter, totalChapters };
+}
+
+/**
+ * Activity rotation inside a chapter. The last word of a chapter becomes a
+ * letter-matching round when the word is short enough for early readers.
+ */
+export function learningActivityFor(
+  word: WordItem,
+  position: number,
+  chapterLength: number,
+): LearningActivity {
+  const isLast = chapterLength >= 4 && position === chapterLength - 1;
+  if (isLast && canSpell(word)) return 'spell';
+  return position % 2 === 0 ? 'picture' : 'listen';
+}
+
+/** Short, single, letters-only words can be built letter by letter. */
+export function canSpell(word: WordItem): boolean {
+  const spelling = word.spellings.en ?? '';
+  return /^[a-z]{2,5}$/i.test(spelling);
+}
+
+type Random = () => number;
+
+function shuffle<T>(items: readonly T[], random: Random): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+function confusableWith(id: string): Set<string> {
+  const blocked = new Set<string>();
+  for (const group of CONFUSABLE_GROUPS) {
+    if (group.includes(id)) group.forEach((member) => blocked.add(member));
+  }
+  return blocked;
+}
+
+/**
+ * Picks the target plus random distractors from the same category.
+ * Distractors never include look-alike words, and the answer lands in a
+ * random position so children cannot learn a positional pattern.
+ */
 export function buildPictureChoices(
   allWords: readonly WordItem[],
   target: WordItem,
   count = 4,
+  random: Random = Math.random,
 ): WordItem[] {
-  const categoryWords = allWords.filter((word) => word.category === target.category);
-  const targetIndex = Math.max(0, categoryWords.findIndex((word) => word.id === target.id));
-  const distractors = categoryWords.filter((word) => word.id !== target.id);
-  const selected = [target];
+  const blocked = confusableWith(target.id);
+  const pool = allWords.filter(
+    (word) =>
+      word.category === target.category &&
+      word.id !== target.id &&
+      !blocked.has(word.id) &&
+      word.pictureReady !== false,
+  );
 
-  for (let offset = 0; selected.length < count && offset < distractors.length; offset++) {
-    selected.push(distractors[(targetIndex + offset) % distractors.length]);
+  const distractors: WordItem[] = [];
+  for (const candidate of shuffle(pool, random)) {
+    if (distractors.length >= count - 1) break;
+    // Keep distractors distinct from each other as well.
+    const clashes = distractors.some((picked) => confusableWith(picked.id).has(candidate.id));
+    if (!clashes) distractors.push(candidate);
   }
 
-  const answerPosition = targetIndex % selected.length;
-  const answer = selected.shift();
-  if (answer) selected.splice(answerPosition, 0, answer);
-  return selected;
+  return shuffle([target, ...distractors], random);
 }

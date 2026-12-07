@@ -11,7 +11,9 @@ import { gameTheme } from '@/constants/gameTheme';
 import { useGameState } from '@/lib/gameState';
 import { useI18n } from '@/lib/i18n';
 import GameHeader from '@/components/GameHeader';
-import { chapterProgress } from '@/constants/curriculum';
+import { speakText } from '@/lib/speech';
+import { buildCategoryChapters, chapterProgress } from '@/constants/curriculum';
+import ResponsiveContainer from '@/components/ResponsiveContainer';
 
 const CATEGORY_COLORS: Record<CategoryId, { main: string; pale: string; border: string; glow: string }> = {
   animals: { main: '#FF9D55', pale: '#FFF4E8', border: '#E57A2D', glow: '#FFE8D6' },
@@ -83,11 +85,13 @@ function CategoryBadgeVisual({ category }: { category: Category }) {
 
 export default function JourneyScreen() {
   const insets = useSafeAreaInsets();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { completedLevels, setSelectedCategory } = useGameState();
 
-  const playCategory = (category: CategoryId) => {
-    setSelectedCategory(category);
+  const playCategory = (category: Category) => {
+    // Say the category out loud: most players cannot read the card title yet.
+    speakText(t(category.titleKey), locale);
+    setSelectedCategory(category.id);
     router.push('/category');
   };
 
@@ -96,8 +100,9 @@ export default function JourneyScreen() {
       colors={[gameTheme.colors.cream, '#FFF1DB', gameTheme.colors.peach]}
       style={[styles.root, { paddingTop: insets.top + 20 }]}
     >
+      <ResponsiveContainer>
       <GameHeader />
-      
+
       {/* Adventure Heading */}
       <View style={styles.headingRow}>
         <Text style={styles.heading}>{t('chooseAdventure')}</Text>
@@ -118,7 +123,7 @@ export default function JourneyScreen() {
             completedLevels.includes(wordIndex),
           ).length;
           const total = categoryWordIndexes.length;
-          const chapters = chapterProgress(total, complete);
+          const chapters = chapterProgress(buildCategoryChapters(words, completedLevels, category.id));
           const isFinished = complete >= total && total > 0;
 
           return (
@@ -131,7 +136,7 @@ export default function JourneyScreen() {
               ) : null}
 
               <Pressable
-                onPress={() => playCategory(category.id)}
+                onPress={() => playCategory(category)}
                 style={({ pressed }) => [
                   styles.island,
                   { backgroundColor: color.pale, borderColor: color.border },
@@ -191,6 +196,7 @@ export default function JourneyScreen() {
           );
         })}
       </ScrollView>
+      </ResponsiveContainer>
     </LinearGradient>
   );
 }

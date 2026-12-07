@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "frontend-design": {
+      "source": "tech-leads-club/agent-skills",
+      "sourceType": "github",
+      "skillPath": "packages/skills-catalog/skills/(design)/frontend-design/SKILL.md",
+      "computedHash": "91eb3e6db462c86c5fc77ba71ac79bd7432a5f4ff8d76754cd3b5d7516c14f34"
+    }
+  }
+}

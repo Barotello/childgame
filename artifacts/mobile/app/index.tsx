@@ -22,6 +22,7 @@ import InstructionVideoOverlay from '@/components/InstructionVideoOverlay';
 import ChildProfileModal from '@/components/ChildProfileModal';
 
 const ONBOARDING_KEY = 'kelime-bulmaca:onboarding-seen:v2';
+const INTRO_VIDEO_KEY = 'kelime-bulmaca:intro-video-seen:v1';
 
 function useFloatAnim(delay = 0, amplitude = 12, duration = 1800) {
   const val = useSharedValue(0);
@@ -124,7 +125,13 @@ export default function WelcomeScreen() {
       setShowProfileModal(true);
       return;
     }
-    setShowIntroVideo(true);
+    // The intro video is shown once; after that "Start" goes straight to play.
+    AsyncStorage.getItem(INTRO_VIDEO_KEY)
+      .then((seen) => {
+        if (seen) router.replace('/(tabs)/journey');
+        else setShowIntroVideo(true);
+      })
+      .catch(() => router.replace('/(tabs)/journey'));
   };
 
   const handleProfileModalClose = () => {
@@ -132,6 +139,7 @@ export default function WelcomeScreen() {
   };
 
   const handleVideoComplete = () => {
+    AsyncStorage.setItem(INTRO_VIDEO_KEY, '1').catch(() => {});
     setShowIntroVideo(false);
     router.replace('/(tabs)/journey');
   };
@@ -196,22 +204,22 @@ export default function WelcomeScreen() {
       {/* Floating animal stickers with transparent background positioned away from buttons */}
       <View style={styles.decorations} pointerEvents="none">
         <Animated.Image
-          source={require('../assets/images/apple.png')}
+          source={require('../assets/images/apple.webp')}
           style={[styles.decorImage, styles.decorTopLeft, elmaStyle]}
           resizeMode="contain"
         />
         <Animated.Image
-          source={require('../assets/images/elephant.png')}
+          source={require('../assets/images/elephant.webp')}
           style={[styles.decorImage, styles.decorTopRight, filStyle]}
           resizeMode="contain"
         />
         <Animated.Image
-          source={require('../assets/images/cow.png')}
+          source={require('../assets/images/cow.webp')}
           style={[styles.decorImage, styles.decorMidLeft, inekStyle]}
           resizeMode="contain"
         />
         <Animated.Image
-          source={require('../assets/images/bee.png')}
+          source={require('../assets/images/bee.webp')}
           style={[styles.decorImage, styles.decorMidRight, ariStyle]}
           resizeMode="contain"
         />
@@ -222,7 +230,7 @@ export default function WelcomeScreen() {
         <Animated.View style={[styles.titleContainer, titleAnimatedStyle]}>
           <View style={styles.childImageContainer}>
             <Image
-              source={require('../assets/images/mino.png')}
+              source={require('../assets/images/mino.webp')}
               style={styles.childImage}
               contentFit="contain"
             />
@@ -407,7 +415,11 @@ const styles = StyleSheet.create({
     marginLeft: 2,
   },
   decorations: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     zIndex: 2,
   },
   decorImage: {

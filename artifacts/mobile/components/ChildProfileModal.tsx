@@ -26,12 +26,22 @@ import {
   CHILD_SYMBOLS,
   CHILD_COLORS,
   PRESET_NICKNAMES,
+  rewardKey,
   type ChildAvatarItem,
   type ChildSymbolItem,
   type ChildThemeColor,
 } from '@/constants/childProfile';
-import { playCorrectSound, playCelebrateSound } from '@/lib/sounds';
-import { speakWord } from '@/lib/speech';
+import { playCorrectSound, playCelebrateSound, playWrongSound } from '@/lib/sounds';
+import { speakText, speakWord } from '@/lib/speech';
+
+function PriceTag({ cost }: { cost: number }) {
+  return (
+    <View style={styles.priceTag}>
+      <Feather name="lock" size={10} color="#8C5300" />
+      <Text style={styles.priceText}>⭐{cost}</Text>
+    </View>
+  );
+}
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -44,7 +54,7 @@ type Props = {
 export default function ChildProfileModal({ visible, onClose, title }: Props) {
   const insets = useSafeAreaInsets();
   const { t, locale } = useI18n();
-  const { profile, setChildProfile } = useGameState();
+  const { profile, setChildProfile, coins, unlockedRewards, buyReward } = useGameState();
 
   const [selectedAvatar, setSelectedAvatar] = useState<ChildAvatarItem>(
     CHILD_AVATARS.find((a) => a.id === profile.avatarId) || CHILD_AVATARS[0],
@@ -81,7 +91,26 @@ export default function ChildProfileModal({ visible, onClose, title }: Props) {
     );
   };
 
+  const isOwned = (kind: 'avatar' | 'symbol', item: { id: string; cost?: number }) =>
+    !item.cost ||
+    unlockedRewards.includes(rewardKey(kind, item.id)) ||
+    (kind === 'avatar' ? profile.avatarId : profile.symbolId) === item.id;
+
+  /** Locked items are bought with stars earned in the game; returns true when usable. */
+  const ensureOwned = (kind: 'avatar' | 'symbol', item: { id: string; cost?: number; name: string }) => {
+    if (isOwned(kind, item)) return true;
+    const cost = item.cost ?? 0;
+    if (!buyReward(rewardKey(kind, item.id), cost)) {
+      playWrongSound();
+      speakText(t('needMoreStars', { n: cost - coins }), locale);
+      return false;
+    }
+    playCelebrateSound();
+    return true;
+  };
+
   const handleSelectAvatar = (avatar: ChildAvatarItem) => {
+    if (!ensureOwned('avatar', avatar)) return;
     setSelectedAvatar(avatar);
     playCorrectSound();
     speakWord(avatar.name, locale);
@@ -89,6 +118,7 @@ export default function ChildProfileModal({ visible, onClose, title }: Props) {
   };
 
   const handleSelectSymbol = (symbol: ChildSymbolItem) => {
+    if (!ensureOwned('symbol', symbol)) return;
     setSelectedSymbol(symbol);
     playCorrectSound();
     speakWord(symbol.name, locale);
@@ -293,10 +323,13 @@ export default function ChildProfileModal({ visible, onClose, title }: Props) {
                       accessibilityRole="button"
                       accessibilityLabel={avatar.name}
                     >
-                      <Text style={styles.avatarTileEmoji}>{avatar.emoji}</Text>
+                      <Text style={[styles.avatarTileEmoji, !isOwned('avatar', avatar) && styles.lockedEmoji]}>
+                        {avatar.emoji}
+                      </Text>
                       <Text style={styles.avatarTileLabel} numberOfLines={1}>
                         {avatar.name}
                       </Text>
+                      {!isOwned('avatar', avatar) && avatar.cost ? <PriceTag cost={avatar.cost} /> : null}
                       {isSelected ? (
                         <View
                           style={[
@@ -337,10 +370,13 @@ export default function ChildProfileModal({ visible, onClose, title }: Props) {
                       accessibilityRole="button"
                       accessibilityLabel={symbol.name}
                     >
-                      <Text style={styles.symbolTileEmoji}>{symbol.emoji}</Text>
+                      <Text style={[styles.symbolTileEmoji, !isOwned('symbol', symbol) && styles.lockedEmoji]}>
+                        {symbol.emoji}
+                      </Text>
                       <Text style={styles.symbolTileLabel} numberOfLines={1}>
                         {symbol.name}
                       </Text>
+                      {!isOwned('symbol', symbol) && symbol.cost ? <PriceTag cost={symbol.cost} /> : null}
                       {isSelected ? (
                         <View
                           style={[
@@ -673,6 +709,20 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#3D315B',
   },
+  lockedEmoji: { opacity: 0.45 },
+  priceTag: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: '#FFD166',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  priceText: { fontSize: 11, fontWeight: '900', color: '#8C5300' },
   checkBadge: {
     position: 'absolute',
     top: 4,

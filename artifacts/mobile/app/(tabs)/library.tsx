@@ -6,6 +6,8 @@ import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GameHeader from '@/components/GameHeader';
+import ResponsiveContainer from '@/components/ResponsiveContainer';
+import WordVisual from '@/components/WordVisual';
 import categories, { type Category, type CategoryId } from '@/constants/library';
 import { practiceWordIds } from '@/constants/learning';
 import words from '@/constants/words';
@@ -170,6 +172,7 @@ export default function LibraryScreen() {
       colors={[gameTheme.colors.cream, '#FFF2DE', '#FFE5CA']}
       style={[styles.root, { paddingTop: insets.top + 10 }]}
     >
+      <ResponsiveContainer>
       <GameHeader />
 
       {selected ? (
@@ -235,32 +238,8 @@ export default function LibraryScreen() {
                       { backgroundColor: theme.pale, borderColor: theme.badgeBg },
                     ]}
                   >
-                    {item.image ? (
-                      <Image source={item.image} style={styles.wordImage} contentFit="contain" />
-                    ) : item.wordId?.startsWith('flag_') || selected.id === 'flags' ? (
-                      <View style={styles.flagWordWrap}>
-                        <View style={styles.flagWordInner}>
-                          <Image
-                            source={{
-                              uri: `https://flagcdn.com/w320/${(item.wordId || item.id).replace('flag_', '').toLowerCase()}.png`,
-                            }}
-                            style={styles.flagWordImg}
-                            contentFit="contain"
-                          />
-                        </View>
-                      </View>
-                    ) : item.swatch ? (
-                      <View
-                        style={[
-                          styles.swatch,
-                          {
-                            backgroundColor: item.swatch,
-                            borderColor: item.swatch === '#FFFFFF' ? '#D8CFE6' : '#FFFFFF',
-                          },
-                        ]}
-                      >
-                        <View style={styles.swatchShine} />
-                      </View>
+                    {gameIndex !== undefined ? (
+                      <WordVisual word={words[gameIndex]} style={styles.wordImage} emojiSize={52} />
                     ) : (
                       <Text style={styles.wordEmoji}>{item.emoji || '⭐'}</Text>
                     )}
@@ -313,7 +292,7 @@ export default function LibraryScreen() {
                 <View style={styles.practiceHeader}>
                   <View style={styles.mascotBadge}>
                     <Image
-                      source={require('../../assets/images/mino.png')}
+                      source={require('../../assets/images/mino.webp')}
                       style={styles.mascotImage}
                       contentFit="contain"
                     />
@@ -334,19 +313,7 @@ export default function LibraryScreen() {
                       accessibilityLabel={`${word.spellings[locale]}, ${t('practiceAgain')}`}
                     >
                       <View style={styles.practiceVisual}>
-                        {word.image ? (
-                          <Image source={word.image} style={styles.practiceImg} contentFit="contain" />
-                        ) : word.category === 'flags' || word.id.startsWith('flag_') ? (
-                          <Image
-                            source={{
-                              uri: `https://flagcdn.com/w320/${word.id.replace('flag_', '').toLowerCase()}.png`,
-                            }}
-                            style={styles.practiceFlagImg}
-                            contentFit="cover"
-                          />
-                        ) : (
-                          <Text style={styles.practiceEmoji}>{word.emoji || '⭐'}</Text>
-                        )}
+                        <WordVisual word={word} style={styles.practiceImg} emojiSize={30} />
                       </View>
                       <Text style={styles.practiceWord} numberOfLines={1}>
                         {word.spellings[locale]}
@@ -424,6 +391,7 @@ export default function LibraryScreen() {
           </ScrollView>
         </>
       )}
+      </ResponsiveContainer>
     </LinearGradient>
   );
 }

@@ -4,6 +4,8 @@ export type ChildAvatarItem = {
   name: string;
   bg: string;
   accent: string;
+  /** Stars needed to unlock; free when omitted. Stars are earned in play, never bought. */
+  cost?: number;
 };
 
 export type ChildSymbolItem = {
@@ -11,7 +13,11 @@ export type ChildSymbolItem = {
   emoji: string;
   name: string;
   color: string;
+  cost?: number;
 };
+
+/** Ids used in the unlocked-rewards list are prefixed to keep avatars and symbols apart. */
+export const rewardKey = (kind: 'avatar' | 'symbol', id: string) => `${kind}:${id}`;
 
 export type ChildThemeColor = {
   id: string;
@@ -29,10 +35,10 @@ export const CHILD_AVATARS: ChildAvatarItem[] = [
   { id: 'kitty', emoji: '🐱', name: 'Mia Kitty', bg: '#FFF1E6', accent: '#F4A261' },
   { id: 'puppy', emoji: '🐶', name: 'Buddy Puppy', bg: '#FDE2E4', accent: '#E76F51' },
   { id: 'fox', emoji: '🦊', name: 'Foxy', bg: '#FFEDD8', accent: '#E85D04' },
-  { id: 'astro', emoji: '🚀', name: 'Astro Hero', bg: '#E0F2FE', accent: '#0284C7' },
-  { id: 'unicorn', emoji: '🦄', name: 'Sparkle', bg: '#F3E8FF', accent: '#9333EA' },
-  { id: 'dino', emoji: '🦖', name: 'Dino Hero', bg: '#DCFCE7', accent: '#16A34A' },
   { id: 'bear', emoji: '🐻', name: 'Teddy Bear', bg: '#FEF3C7', accent: '#D97706' },
+  { id: 'astro', emoji: '🚀', name: 'Astro Hero', bg: '#E0F2FE', accent: '#0284C7', cost: 60 },
+  { id: 'dino', emoji: '🦖', name: 'Dino Hero', bg: '#DCFCE7', accent: '#16A34A', cost: 120 },
+  { id: 'unicorn', emoji: '🦄', name: 'Sparkle', bg: '#F3E8FF', accent: '#9333EA', cost: 200 },
 ];
 
 export const CHILD_SYMBOLS: ChildSymbolItem[] = [
@@ -40,12 +46,12 @@ export const CHILD_SYMBOLS: ChildSymbolItem[] = [
   { id: 'rocket', emoji: '🚀', name: 'Rocket', color: '#3AB0FF' },
   { id: 'rainbow', emoji: '🌈', name: 'Rainbow', color: '#FF6B8B' },
   { id: 'lightning', emoji: '⚡', name: 'Lightning', color: '#F7B731' },
-  { id: 'crown', emoji: '👑', name: 'Crown', color: '#FFB800' },
   { id: 'heart', emoji: '❤️', name: 'Heart', color: '#EF476F' },
   { id: 'palette', emoji: '🎨', name: 'Art', color: '#B57BFF' },
   { id: 'flower', emoji: '🌸', name: 'Flower', color: '#FF99C8' },
   { id: 'clover', emoji: '🍀', name: 'Lucky Clover', color: '#06D6A0' },
-  { id: 'diamond', emoji: '💎', name: 'Diamond', color: '#4CC9F0' },
+  { id: 'crown', emoji: '👑', name: 'Crown', color: '#FFB800', cost: 40 },
+  { id: 'diamond', emoji: '💎', name: 'Diamond', color: '#4CC9F0', cost: 90 },
 ];
 
 export const CHILD_COLORS: ChildThemeColor[] = [

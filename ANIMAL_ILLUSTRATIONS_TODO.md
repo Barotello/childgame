@@ -3,6 +3,8 @@
 Bu dosya oyundaki tüm kategorilerdeki görsel üretim ve entegrasyon durumunu kalıcı olarak takip eder.
 Tüm dosya isimleri `assets/images` klasöründe standart İngilizce isimlendirme (örn: `cat.png`, `apple.png`) ile tutulmaktadır.
 
+> **Not:** Yeni PNG'yi `artifacts/mobile/assets/images/` içine koyduktan sonra `python scripts/optimize_images.py` çalıştırın. Görsel `.webp`'ye çevrilir, orijinal PNG `assets-source/images/` klasörüne taşınır. Koddaki `require(...)` yolu `.webp` olmalıdır. Sayılar artık rakam + elma ile, bayraklar cihazın bayrak emojisiyle çevrimdışı gösteriliyor; bu iki bölüm için çizim zorunlu değil, istenirse eklenebilir.
+
 ---
 
 ## 1. 🐾 Hayvanlar (Ana Liste - 30/30 ✅ %100 Tamamlandı)

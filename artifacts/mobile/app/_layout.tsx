@@ -33,7 +33,7 @@ export default function RootLayout() {
         <meta name="description" content="Fun, offline & ad-free English word puzzle adventure for kids ages 4-7 with Mino." />
       </Head>
       <ErrorBoundary>
-        <GestureHandlerRootView>
+        <GestureHandlerRootView style={{ flex: 1 }}>
           <I18nProvider>
             <GameStateProvider>
               <RootLayoutNav />

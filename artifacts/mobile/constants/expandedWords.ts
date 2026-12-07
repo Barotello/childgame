@@ -23,14 +23,14 @@ function simpleWords(
 }
 
 const EXPANDED_ANIMALS: readonly SimpleSpec[] = [
-  ['anim_deer', 'geyik', 'deer', '🦌', require('../assets/images/deer.png')],
-  ['anim_goat', 'keçi', 'goat', '🐐', require('../assets/images/goat.png')],
-  ['anim_sheep', 'koyun', 'sheep', '🐑', require('../assets/images/sheep.png')],
-  ['anim_camel', 'deve', 'camel', '🐫', require('../assets/images/camel.png')],
-  ['anim_donkey', 'eşek', 'donkey', '🫏', require('../assets/images/donkey.png')],
-  ['anim_zebra', 'zebra', 'zebra', '🦓', require('../assets/images/zebra.png')],
-  ['anim_snake', 'yılan', 'snake', '🐍', require('../assets/images/snake.png')],
-  ['anim_frog', 'kurbağa', 'frog', '🐸', require('../assets/images/frog.png')],
+  ['anim_deer', 'geyik', 'deer', '🦌', require('../assets/images/deer.webp')],
+  ['anim_goat', 'keçi', 'goat', '🐐', require('../assets/images/goat.webp')],
+  ['anim_sheep', 'koyun', 'sheep', '🐑', require('../assets/images/sheep.webp')],
+  ['anim_camel', 'deve', 'camel', '🐫', require('../assets/images/camel.webp')],
+  ['anim_donkey', 'eşek', 'donkey', '🫏', require('../assets/images/donkey.webp')],
+  ['anim_zebra', 'zebra', 'zebra', '🦓', require('../assets/images/zebra.webp')],
+  ['anim_snake', 'yılan', 'snake', '🐍', require('../assets/images/snake.webp')],
+  ['anim_frog', 'kurbağa', 'frog', '🐸', require('../assets/images/frog.webp')],
   ['anim_seal', 'fok', 'seal', '🦭'],
   ['anim_goose', 'kaz', 'goose', '🪿'],
   ['anim_crab', 'yengeç', 'crab', '🦀'],

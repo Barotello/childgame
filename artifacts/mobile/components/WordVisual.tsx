@@ -7,88 +7,123 @@ type WordVisualProps = {
   word: WordItem;
   style?: StyleProp<ViewStyle>;
   emojiSize?: number;
+  /** Draw the artwork as a dark silhouette (locked stickers). */
+  silhouette?: boolean;
 };
 
-export function getFlagUrl(word: WordItem): string | null {
-  if (word.category === 'flags' || word.id?.startsWith('flag_')) {
-    const code = word.id.replace('flag_', '').toLowerCase();
-    return `https://flagcdn.com/w320/${code}.png`;
-  }
-  return null;
+const COUNTING_IMAGE = require('../assets/images/apple.webp');
+
+/** Numeric value of a number word (`n7` → 7), or undefined for other words. */
+export function numberValue(word: WordItem): number | undefined {
+  if (word.category !== 'numbers') return undefined;
+  const value = Number(word.emoji ?? word.id.replace(/^n/, ''));
+  return Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-export default function WordVisual({ word, style, emojiSize = 72 }: WordVisualProps) {
-  const lightSwatch = word.swatch?.toLowerCase() === '#ffffff' || word.swatch?.toLowerCase() === '#fff';
-  const flagUrl = getFlagUrl(word);
-
+/** A digit plus that many apples, so children can count what the number means. */
+function NumberVisual({ value, size }: { value: number; size: number }) {
+  const perRow = value <= 5 ? value : Math.ceil(value / 2);
+  const itemSize = Math.max(14, Math.min(size * 0.34, (size * 1.9) / Math.max(perRow, 3)));
   return (
-    <View style={[styles.root, style]}>
-      {word.image ? (
-        <Image source={word.image} style={styles.image} contentFit="contain" />
-      ) : flagUrl ? (
-        <View style={styles.flagOuter}>
-          <View style={styles.flagInnerCard}>
-            <Image
-              source={{ uri: flagUrl }}
-              style={styles.flagImage}
-              contentFit="contain"
-              transition={150}
-            />
-          </View>
-        </View>
-      ) : word.swatch ? (
-        <View
-          style={[
-            styles.swatch,
-            {
-              backgroundColor: word.swatch,
-              borderColor: lightSwatch ? '#D8CFE6' : '#FFFFFF',
-            },
-          ]}
-        >
-          <View style={styles.swatchShine} />
-        </View>
-      ) : (
-        <Text style={[styles.emoji, { fontSize: emojiSize }]}>{word.emoji}</Text>
-      )}
+    <View style={styles.numberRoot}>
+      <Text style={[styles.numberDigit, { fontSize: size * 0.72, lineHeight: size * 0.86 }]}>{value}</Text>
+      <View style={[styles.countRow, { maxWidth: perRow * (itemSize + 4) }]}>
+        {Array.from({ length: value }, (_, index) => (
+          <Image
+            key={index}
+            source={COUNTING_IMAGE}
+            style={{ width: itemSize, height: itemSize }}
+            contentFit="contain"
+          />
+        ))}
+      </View>
     </View>
   );
 }
 
+export default function WordVisual({ word, style, emojiSize = 72, silhouette = false }: WordVisualProps) {
+  const lightSwatch = word.swatch?.toLowerCase() === '#ffffff' || word.swatch?.toLowerCase() === '#fff';
+  const isFlag = word.category === 'flags';
+  const count = numberValue(word);
+
+  let content: React.ReactNode;
+  if (word.image) {
+    content = (
+      <Image
+        source={word.image}
+        style={styles.image}
+        contentFit="contain"
+        tintColor={silhouette ? '#3D315B' : undefined}
+      />
+    );
+  } else if (isFlag) {
+    // Flag emoji ship with iOS and Android, so flags work offline and
+    // without contacting any third-party server.
+    content = (
+      <View style={styles.flagOuter}>
+        <Text style={[styles.flagEmoji, { fontSize: emojiSize }, silhouette && styles.silhouetteText]}>
+          {word.emoji}
+        </Text>
+      </View>
+    );
+  } else if (count !== undefined) {
+    // Small thumbnails only have room for the digit itself.
+    content = silhouette || emojiSize < 50 ? (
+      <Text style={[styles.numberDigit, silhouette && styles.silhouetteText, { fontSize: emojiSize * 0.8 }]}>
+        {count}
+      </Text>
+    ) : (
+      <NumberVisual value={count} size={emojiSize} />
+    );
+  } else if (word.swatch) {
+    content = (
+      <View
+        style={[
+          styles.swatch,
+          {
+            backgroundColor: silhouette ? '#3D315B' : word.swatch,
+            borderColor: lightSwatch ? '#D8CFE6' : '#FFFFFF',
+          },
+        ]}
+      >
+        <View style={styles.swatchShine} />
+      </View>
+    );
+  } else {
+    content = (
+      <Text style={[styles.emoji, { fontSize: emojiSize }, silhouette && styles.silhouetteText]}>
+        {word.emoji}
+      </Text>
+    );
+  }
+
+  return <View style={[styles.root, style, silhouette && styles.silhouetteRoot]}>{content}</View>;
+}
+
 const styles = StyleSheet.create({
   root: { alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' },
+  silhouetteRoot: { opacity: 0.35 },
+  silhouetteText: { opacity: 0.5 },
   image: { width: '100%', height: '100%' },
   flagOuter: {
-    width: '92%',
-    height: '84%',
-    maxHeight: 145,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: '#E2D9CD',
-    backgroundColor: '#F6EFE6',
-    padding: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  flagInnerCard: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 10,
-    overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: '#D8CDC0',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
+  flagEmoji: { textAlign: 'center' },
+  numberRoot: { alignItems: 'center', justifyContent: 'center', gap: 2 },
+  numberDigit: {
+    fontWeight: '900',
+    color: '#3285BA',
+    textAlign: 'center',
+    textShadowColor: 'rgba(0,0,0,0.12)',
+    textShadowOffset: { width: 0, height: 3 },
+    textShadowRadius: 3,
   },
-  flagImage: {
-    width: '100%',
-    height: '100%',
+  countRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 4,
   },
   swatch: {
     width: '78%',

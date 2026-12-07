@@ -5,6 +5,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GameHeader from '@/components/GameHeader';
+import ResponsiveContainer from '@/components/ResponsiveContainer';
 import WordVisual from '@/components/WordVisual';
 import { buildCategoryChapters } from '@/constants/curriculum';
 import categories, { type CategoryId } from '@/constants/library';
@@ -48,6 +49,7 @@ export default function CategoryChaptersScreen() {
       colors={[gameTheme.colors.cream, '#FFF1DB', gameTheme.colors.peach]}
       style={[styles.root, { paddingTop: insets.top + 20 }]}
     >
+      <ResponsiveContainer>
       <GameHeader onBack={() => router.navigate('/journey')} />
 
       {/* Page Header — Clean Adventure Title */}
@@ -73,27 +75,31 @@ export default function CategoryChaptersScreen() {
             : t('chapterNumber', { number: chapter.number });
 
           return (
-            <Pressable
+            <View
               key={chapter.number}
-              onPress={() => handleCardPress(index)}
-              accessibilityRole="button"
-              accessibilityLabel={
-                chapter.unlocked
-                  ? chapterTitle
-                  : `${chapterTitle}, ${t('locked')}`
-              }
-              style={({ pressed }) => [
+              style={[
                 styles.chapterCard,
                 {
                   backgroundColor: chapter.unlocked ? chapterColor.pale : '#F4EFEA',
                   borderColor: chapter.unlocked ? chapterColor.border : '#DDD6CC',
                 },
                 !chapter.unlocked && styles.lockedCard,
-                pressed && styles.pressedCard,
               ]}
             >
               {/* Card Top: Habitat Icon + Title + Progress + Play/Lock Button */}
-              <View style={styles.chapterTop}>
+              <Pressable
+                onPress={() => handleCardPress(index)}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  chapter.unlocked
+                    ? chapterTitle
+                    : `${chapterTitle}, ${t('locked')}`
+                }
+                style={({ pressed }) => [
+                  styles.chapterTop,
+                  pressed && styles.pressedCard,
+                ]}
+              >
                 <View
                   style={[
                     styles.habitatBadge,
@@ -102,12 +108,12 @@ export default function CategoryChaptersScreen() {
                 >
                   {chapter.complete ? (
                     <Feather name="check" size={24} color="#FFFFFF" />
+                  ) : !chapter.unlocked ? (
+                    <Feather name="lock" size={22} color="#FFFFFF" />
                   ) : chapter.theme ? (
                     <Text style={styles.habitatEmoji}>{chapter.theme.emoji}</Text>
-                  ) : chapter.unlocked ? (
-                    <Text style={styles.chapterNumText}>{chapter.number}</Text>
                   ) : (
-                    <Feather name="lock" size={22} color="#FFFFFF" />
+                    <Text style={styles.chapterNumText}>{chapter.number}</Text>
                   )}
                 </View>
 
@@ -141,7 +147,7 @@ export default function CategoryChaptersScreen() {
                     <Feather name="lock" size={18} color="#FFFFFF" />
                   )}
                 </View>
-              </View>
+              </Pressable>
 
               {/* Animal Preview Row */}
               <View style={styles.wordPreviewRow}>
@@ -150,10 +156,11 @@ export default function CategoryChaptersScreen() {
                   return (
                     <Pressable
                       key={word.id}
-                      onPress={(e) => {
-                        e.stopPropagation();
+                      onPress={() => {
                         if (playWordAt(globalIndex, category.id)) {
                           router.push('/game');
+                        } else {
+                          speakWord(t('lockedChapterHint'), locale);
                         }
                       }}
                       style={styles.wordPreview}
@@ -161,7 +168,12 @@ export default function CategoryChaptersScreen() {
                       accessibilityLabel={word.spellings[locale]}
                     >
                       <View style={styles.visualContainer}>
-                        <WordVisual word={word} style={styles.wordVisual} emojiSize={36} />
+                        <WordVisual
+                          word={word}
+                          style={styles.wordVisual}
+                          emojiSize={36}
+                          silhouette={!chapter.unlocked}
+                        />
                         {learned ? (
                           <View style={styles.learnedBadge}>
                             <Feather name="check" size={10} color="#FFFFFF" />
@@ -175,10 +187,11 @@ export default function CategoryChaptersScreen() {
                   );
                 })}
               </View>
-            </Pressable>
+            </View>
           );
         })}
       </ScrollView>
+      </ResponsiveContainer>
     </LinearGradient>
   );
 }
@@ -269,9 +282,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   actionBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -294,14 +307,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   visualContainer: {
-    width: 46,
-    height: 46,
+    width: 56,
+    height: 56,
     alignItems: 'center',
     justifyContent: 'center',
   },
   wordVisual: {
-    width: 44,
-    height: 44,
+    width: 54,
+    height: 54,
   },
   learnedBadge: {
     position: 'absolute',
@@ -319,7 +332,7 @@ const styles = StyleSheet.create({
   wordName: {
     width: '100%',
     color: gameTheme.colors.inkSoft,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '800',
     textAlign: 'center',
     marginTop: 3,

@@ -5,6 +5,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GameHeader from '@/components/GameHeader';
+import ResponsiveContainer from '@/components/ResponsiveContainer';
 import { learningSummary, practiceWordIds } from '@/constants/learning';
 import { LOCALE_FLAGS, LOCALE_LABELS } from '@/constants/translations';
 import words from '@/constants/words';
@@ -55,6 +56,7 @@ export default function ParentCenterScreen() {
       colors={['#F6F1FA', '#FFF9EE', '#FCE9DD']}
       style={[styles.root, { paddingTop: insets.top + 10 }]}
     >
+      <ResponsiveContainer>
       <GameHeader onBack={() => router.replace('/journey')} />
       <View style={styles.heading}>
         <View style={styles.headingIcon}><Feather name="shield" size={24} color="#FFFFFF" /></View>
@@ -170,6 +172,7 @@ export default function ParentCenterScreen() {
           {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         </Section>
       </ScrollView>
+      </ResponsiveContainer>
     </LinearGradient>
   );
 }

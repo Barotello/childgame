@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, StyleSheet, Text, View, Pressable, useWindowDimensions } from 'react-native';
+import { LayoutChangeEvent, StyleSheet, Text, View, Pressable } from 'react-native';
+import { useResponsive } from '@/hooks/useResponsive';
 import { Image } from 'expo-image';
 import Animated, {
   useAnimatedStyle,
@@ -80,18 +81,18 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
   } = useGameState();
   const colors = useColors();
   const { locale, t } = useI18n();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, isTablet } = useResponsive();
   const rawLetters = word.spellings[locale].toLocaleUpperCase(locale).split('');
   // Never create slots for spaces or hyphens (defensive for any residual multi-word data)
   const letters = rawLetters.filter((ch) => ch.trim().length > 0 && ch !== '-');
   const tiles = useMemo(() => buildTray(letters, locale), [word.id, locale]);
 
   const maxGap = 8;
-  const availableWidth = Math.min(windowWidth, 560);
+  const availableWidth = Math.min(windowWidth, isTablet ? 760 : 560);
   const padding = 48;
   const rawSize = Math.floor((availableWidth - padding - maxGap * Math.max(0, letters.length - 1)) / Math.max(1, letters.length));
   // Keep every letter comfortably tappable; long words wrap instead of shrinking.
-  const dynamicTileSize = Math.min(56, Math.max(MIN_TILE_SIZE, rawSize));
+  const dynamicTileSize = Math.min(isTablet ? 84 : 60, Math.max(MIN_TILE_SIZE, rawSize));
   const dynamicGap = Math.min(
     10,
     Math.max(6, Math.floor((availableWidth - padding - letters.length * dynamicTileSize) / Math.max(1, letters.length - 1))),
@@ -104,7 +105,7 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
   const usedTileKeys = useRef<Set<string>>(new Set());
   const [, forceRender] = useState(0);
 
-  const slotRefs = useRef<Array<View | null>>([]);
+  const slotRefs = useRef<Array<React.ComponentRef<typeof View> | null>>([]);
   const slotMeasurements = useRef<SlotMeasurement[]>([]);
   const revealProgress = useSharedValue(0);
   const completionTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -314,7 +315,7 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
               <View style={styles.imageContainer}>
                 <Image source={word.image} style={styles.image} contentFit="contain" />
                 <Animated.View
-                  style={[StyleSheet.absoluteFillObject, styles.silhouetteOverlay, silhouetteStyle]}
+                  style={[StyleSheet.absoluteFill, styles.silhouetteOverlay, silhouetteStyle]}
                   pointerEvents="none"
                 >
                   <Image
@@ -367,7 +368,10 @@ export default function WordRound({ word, onComplete, onSkip }: WordRoundProps) 
               >
                 {value ? (
                   <Text style={[styles.slotLetter, { fontSize: dynamicTileSize * 0.48 }]}>{value}</Text>
-                ) : null}
+                ) : (
+                  // Faint guide letter: pre-readers match shapes instead of spelling from memory.
+                  <Text style={[styles.slotGhost, { fontSize: dynamicTileSize * 0.48 }]}>{letter}</Text>
+                )}
               </View>
             );
           })}
@@ -608,6 +612,11 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '800',
     color: '#1F8A55',
+  },
+  slotGhost: {
+    fontWeight: '800',
+    color: '#3D315B',
+    opacity: 0.18,
   },
   tray: {
     flexDirection: 'row',

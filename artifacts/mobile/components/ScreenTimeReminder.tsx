@@ -1,45 +1,107 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import Feather from '@expo/vector-icons/Feather';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import ParentGate from '@/components/ParentGate';
 import { useGameState } from '@/lib/gameState';
 import { useI18n } from '@/lib/i18n';
+import {
+  EMPTY_SCREEN_TIME,
+  finishBreak,
+  isOnBreak,
+  resumeSession,
+  tickSession,
+  type ScreenTimeState,
+} from '@/constants/screenTime';
 
 const BREAK_VIDEO = require('../assets/videos/break_time.mp4');
+const STORAGE_KEY = 'kelime-bulmaca:screen-time:v1';
+const TICK_MS = 5_000;
 
 export default function ScreenTimeReminder() {
   const insets = useSafeAreaInsets();
-  const { screenTimeMinutes } = useGameState();
+  const { screenTimeMinutes, loaded } = useGameState();
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
   const [phase, setPhase] = useState<'video' | 'card'>('video');
-  const [cycle, setCycle] = useState(0);
-  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [showParentGate, setShowParentGate] = useState(false);
+  const sessionRef = useRef<ScreenTimeState>(EMPTY_SCREEN_TIME);
+  const readyRef = useRef(false);
+  const limitMs = Math.max(1, screenTimeMinutes) * 60_000;
+  const limitRef = useRef(limitMs);
+  limitRef.current = limitMs;
 
   const player = useVideoPlayer(BREAK_VIDEO, (videoPlayer) => {
     videoPlayer.loop = false;
   });
 
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      setAppActive(state === 'active');
-    });
-    return () => subscription.remove();
-  }, []);
+  const save = (state: ScreenTimeState) => {
+    sessionRef.current = state;
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
+  };
 
-  // Screen time timer (e.g. 60 min or customized by parent)
+  const showBreak = (fromStart: boolean) => {
+    setPhase(fromStart ? 'video' : 'card');
+    setVisible(true);
+  };
+
+  // Restore saved play time, then keep counting while the app is in front.
   useEffect(() => {
-    if (!appActive) return;
-    setVisible(false);
-    setPhase('video');
-    const timeout = setTimeout(() => {
-      setVisible(true);
-      setPhase('video');
-    }, Math.max(1, screenTimeMinutes) * 60 * 1000);
-    return () => clearTimeout(timeout);
-  }, [appActive, cycle, screenTimeMinutes]);
+    if (!loaded) return;
+    let cancelled = false;
+
+    const resume = () => {
+      const next = resumeSession(sessionRef.current, Date.now());
+      save(next);
+      if (isOnBreak(next, Date.now())) showBreak(false);
+    };
+
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then((raw) => {
+        if (cancelled) return;
+        if (raw) sessionRef.current = { ...EMPTY_SCREEN_TIME, ...(JSON.parse(raw) as ScreenTimeState) };
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (cancelled) return;
+        readyRef.current = true;
+        resume();
+      });
+
+    const tick = () => {
+      if (!readyRef.current || AppState.currentState !== 'active') return;
+      const { state, startedBreak } = tickSession(sessionRef.current, Date.now(), limitRef.current);
+      save(state);
+      if (startedBreak) showBreak(true);
+    };
+    const timer = setInterval(tick, TICK_MS);
+
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (!readyRef.current) return;
+      if (state === 'active') resume();
+      else tick();
+    });
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [loaded]);
+
+  // Countdown shown on the break card.
+  useEffect(() => {
+    if (!visible) return;
+    const update = () =>
+      setSecondsLeft(Math.max(0, Math.ceil((sessionRef.current.breakUntil - Date.now()) / 1000)));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [visible]);
 
   // Video playback lifecycle
   useEffect(() => {
@@ -69,10 +131,13 @@ export default function ScreenTimeReminder() {
   };
 
   const continueAfterBreak = () => {
+    save(finishBreak(sessionRef.current, Date.now()));
+    setShowParentGate(false);
     setVisible(false);
     setPhase('video');
-    setCycle((value) => value + 1);
   };
+  const breakOver = secondsLeft <= 0;
+  const countdown = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`;
 
   if (!visible) return null;
 
@@ -135,21 +200,47 @@ export default function ScreenTimeReminder() {
             {/* Big Green Ready Button */}
             <Pressable
               onPress={continueAfterBreak}
-              style={({ pressed }) => [styles.continueBtn, pressed && styles.buttonPressed]}
+              disabled={!breakOver}
+              style={({ pressed }) => [
+                styles.continueBtn,
+                !breakOver && styles.continueBtnWaiting,
+                pressed && breakOver && styles.buttonPressed,
+              ]}
               accessibilityRole="button"
-              accessibilityLabel={t('breakTimeButton')}
+              accessibilityState={{ disabled: !breakOver }}
+              accessibilityLabel={breakOver ? t('breakTimeButton') : t('breakWaitButton', { n: countdown })}
             >
               <LinearGradient
-                colors={['#06D6A0', '#00BFA5', '#048A64']}
+                colors={breakOver ? ['#06D6A0', '#00BFA5', '#048A64'] : ['#C9C2D6', '#B3AAC4', '#9F96B3']}
                 style={styles.btnGradient}
               >
-                <Text style={styles.continueBtnText}>{t('breakTimeButton')}</Text>
-                <Feather name="arrow-right" size={24} color="#FFFFFF" />
+                <Text style={styles.continueBtnText}>
+                  {breakOver ? t('breakTimeButton') : t('breakWaitButton', { n: countdown })}
+                </Text>
+                {breakOver ? <Feather name="arrow-right" size={24} color="#FFFFFF" /> : null}
               </LinearGradient>
             </Pressable>
+
+            {!breakOver ? (
+              <Pressable
+                onPress={() => setShowParentGate(true)}
+                style={styles.parentLink}
+                accessibilityRole="button"
+                accessibilityLabel={t('breakParentContinue')}
+                hitSlop={8}
+              >
+                <Feather name="shield" size={14} color="#8B809C" />
+                <Text style={styles.parentLinkText}>{t('breakParentContinue')}</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       )}
+      <ParentGate
+        visible={showParentGate}
+        onClose={() => setShowParentGate(false)}
+        onSuccess={continueAfterBreak}
+      />
     </Modal>
   );
 }
@@ -295,6 +386,22 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 20,
     fontWeight: '900',
+  },
+  continueBtnWaiting: {
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  parentLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 16,
+    paddingVertical: 6,
+  },
+  parentLinkText: {
+    color: '#8B809C',
+    fontSize: 13,
+    fontWeight: '800',
   },
   buttonPressed: {
     transform: [{ scale: 0.96 }],

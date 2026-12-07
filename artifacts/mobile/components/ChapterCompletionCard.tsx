@@ -20,6 +20,10 @@ import WordVisual from './WordVisual';
 type ChapterCompletionCardProps = {
   words?: WordItem[];
   isCategoryComplete?: boolean;
+  /** Stars actually awarded for finishing the chapter (0 when replaying). */
+  coinsEarned?: number;
+  /** True only when this completion opened a chapter that was locked. */
+  unlockedNext?: boolean;
   onNextChapter?: () => void;
   onBackToChapters: () => void;
   onReplay?: () => void;
@@ -28,6 +32,8 @@ type ChapterCompletionCardProps = {
 export default function ChapterCompletionCard({
   words = [],
   isCategoryComplete = false,
+  coinsEarned = 0,
+  unlockedNext = false,
   onNextChapter,
   onBackToChapters,
   onReplay,
@@ -106,7 +112,7 @@ export default function ChapterCompletionCard({
       {/* Showcase of All Animals in this Chapter */}
       <Animated.View style={[styles.animalsParadeContainer, paradeStyle]}>
         <View style={styles.animalsGrid}>
-          {words.slice(0, 5).map((wordItem, idx) => (
+          {words.slice(0, 6).map((wordItem, idx) => (
             <View key={wordItem.id || idx} style={styles.animalItemWrap}>
               <View style={styles.animalCard}>
                 <WordVisual word={wordItem} style={styles.animalImg} emojiSize={44} />
@@ -124,14 +130,21 @@ export default function ChapterCompletionCard({
 
       {/* Rewards Row */}
       <View style={styles.rewardsRow}>
-        <View style={styles.coinChip}>
-          <Text style={styles.coinEmoji}>🪙</Text>
-          <Text style={styles.coinText}>+50</Text>
-        </View>
-        <View style={styles.unlockChip}>
-          <Text style={styles.unlockEmoji}>🔓</Text>
-          <Text style={styles.unlockText}>{t('newChapterUnlocked')}</Text>
-        </View>
+        {coinsEarned > 0 ? (
+          <View style={styles.coinChip}>
+            <Text style={styles.coinEmoji}>⭐</Text>
+            <Text style={styles.coinText}>+{coinsEarned}</Text>
+          </View>
+        ) : null}
+        {unlockedNext ? (
+          <View style={styles.unlockChip}>
+            <Text style={styles.unlockEmoji}>🔓</Text>
+            <Text style={styles.unlockText}>{t('newChapterUnlocked')}</Text>
+          </View>
+        ) : null}
+        {coinsEarned === 0 && !unlockedNext && !isCategoryComplete ? (
+          <Text style={styles.unlockText}>{t('chapterAlreadyDone')}</Text>
+        ) : null}
       </View>
 
       {/* Lifted Action Buttons Area */}

@@ -10,9 +10,10 @@
  * explore immediately.
  */
 import type { Locale } from './translations';
+import type { CategoryId } from './chapterPlan';
 import words from './words';
 
-export type CategoryId = 'animals' | 'fruits' | 'numbers' | 'colors' | 'flags' | 'body';
+export type { CategoryId } from './chapterPlan';
 
 export type LibraryItem = {
   id: string;
@@ -37,7 +38,7 @@ const categories: Category[] = [
   {
     id: 'animals',
     emoji: '🦁',
-    image: require('../assets/images/lion.png'),
+    image: require('../assets/images/lion.webp'),
     titleKey: 'categoryAnimals',
     items: words.filter((w) => w.category === 'animals').map((w) => ({
       id: w.id,
@@ -50,7 +51,7 @@ const categories: Category[] = [
   {
     id: 'fruits',
     emoji: '🍓',
-    image: require('../assets/images/strawberry.png'),
+    image: require('../assets/images/strawberry.webp'),
     titleKey: 'categoryFruits',
     items: words.filter((w) => w.category === 'fruits').map((w) => ({
       id: w.id,
@@ -99,7 +100,7 @@ const categories: Category[] = [
   {
     id: 'body',
     emoji: '🖐️',
-    image: require('../assets/images/child.png'),
+    image: require('../assets/images/child.webp'),
     titleKey: 'categoryBody',
     items: words.filter((w) => w.category === 'body').map((w) => ({
       id: w.id,
